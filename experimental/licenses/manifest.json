@@ -1,7 +1,7 @@
 {
   "schema": "mnema-desktop-license-bundle-v1",
   "scope": "Conservative locked Rust graph and production npm closure; not a claim that all packages are linked.",
-  "cargo_lock_sha256": "7f75d305925dc37080b8f951f6329482028d9afe71f7837be792cdd062f6c7d0",
+  "cargo_lock_sha256": "00cebd9e53e382a533dd4ec0ea5bc2d0a64e7155209ebcb669e5c78a5879dac9",
   "npm_lock_sha256": "53b69e25b8790f35b9819f2d83232a2eb47f438e76bcfd88be813a8d2f67d935",
   "supplemental": {
     "rust_standard_library": {
@@ -3821,20 +3821,20 @@
     {
       "ecosystem": "cargo",
       "name": "keyring-core",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "license": "MIT OR Apache-2.0",
-      "source": "https://crates.io/crates/keyring-core/1.0.1",
+      "source": "https://crates.io/crates/keyring-core/1.1.0",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4",
-          "source": "https://crates.io/crates/keyring-core/1.0.1",
+          "source": "https://crates.io/crates/keyring-core/1.1.0",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d",
-          "source": "https://crates.io/crates/keyring-core/1.0.1",
+          "source": "https://crates.io/crates/keyring-core/1.1.0",
           "provenance": "crate-archive"
         }
       ]
@@ -10406,14 +10406,14 @@
     {
       "ecosystem": "cargo",
       "name": "zip",
-      "version": "9.7.3",
+      "version": "9.8.2",
       "license": "MIT",
-      "source": "https://crates.io/crates/zip/9.7.3",
+      "source": "https://crates.io/crates/zip/9.8.2",
       "texts": [
         {
           "name": "LICENSE",
           "sha256": "58545fed1565e42d687aecec6897d35c6d37ccb71479a137c0deb2203e125c79",
-          "source": "https://crates.io/crates/zip/9.7.3",
+          "source": "https://crates.io/crates/zip/9.8.2",
           "provenance": "crate-archive"
         }
       ]

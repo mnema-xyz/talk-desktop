@@ -27,7 +27,7 @@ ed25519-dalek = { version = "=3.0.0", optional = true, default-features = false,
 sha2 = { version = "=0.11.1", optional = true }
 hex = { version = "=0.4.3", optional = true }
 base64 = { version = "=0.23.1", optional = true }
-zip = { version = "=9.7.3", optional = true, default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.8.2", optional = true, default-features = false, features = ["deflate-flate2"] }
 # zip selects flate2 without a backend; the pure-Rust one keeps the build free of C.
 flate2 = { version = "=1.1.11", optional = true, default-features = false, features = ["rust_backend"] }
 cookie = { version = "=0.18.3", optional = true, default-features = false }
@@ -58,7 +58,7 @@ block2={version="=0.6.2",optional=true}
 # setxattr(2) for the quarantine mark of a downloaded file (web_proxy/mark.rs); already in the graph through tauri.
 libc={version="=0.2.191",optional=true}
 [target.'cfg(any(target_os="macos",target_os="windows"))'.dependencies]
-keyring-core = { version = "=1.0.1", optional = true }
+keyring-core = { version = "=1.1.0", optional = true }
 [dev-dependencies]
 # Signs the throwaway test releases; never part of the shipped program.
 minisign = "=0.10.0"

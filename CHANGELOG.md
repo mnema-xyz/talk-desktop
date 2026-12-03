@@ -3,6 +3,16 @@
 What changed for the people who use the desktop client. Releases up to 1.3.5
 are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/releases).
 
+## 1.4.1
+
+### Dependency and security updates
+
+- The experimental host's Rust dependencies are updated, including
+  `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620), `cookie` 0.18.3 and `url`
+  2.5.9 (RUSTSEC-2026-0594, RUSTSEC-2026-0592).
+- The Linux client's npm dependencies are updated and its audit is clean
+  (`tar`, `minimatch`, `electron-builder`).
+
 ## 1.4.0
 
 ### Any number of servers

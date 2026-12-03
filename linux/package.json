@@ -29,7 +29,7 @@
     "@types/node": "26.6.11",
     "@types/ws": "8.18.2",
     "electron": "45.5.0",
-    "electron-builder": "26.18.0",
+    "electron-builder": "26.18.1",
     "eslint": "10.15.0",
     "eslint-plugin-sonarjs": "4.2.3",
     "globals": "17.14.0",
@@ -39,6 +39,7 @@
   },
   "desktopName": "mnema-desktop-dev.desktop",
   "overrides": {
-    "minimatch@>=7 <11": "11.0.5"
+    "minimatch@>=7 <11": "11.0.10",
+    "tar": "8.1.0"
   }
 }

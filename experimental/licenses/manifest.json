@@ -1,7 +1,7 @@
 {
   "schema": "mnema-desktop-license-bundle-v1",
   "scope": "Conservative locked Rust graph and production npm closure; not a claim that all packages are linked.",
-  "cargo_lock_sha256": "10a682ee79616fcd0910652f73ec681bdd5d706ebb60bb67bed92f924f5f4849",
+  "cargo_lock_sha256": "7f75d305925dc37080b8f951f6329482028d9afe71f7837be792cdd062f6c7d0",
   "npm_lock_sha256": "53b69e25b8790f35b9819f2d83232a2eb47f438e76bcfd88be813a8d2f67d935",
   "supplemental": {
     "rust_standard_library": {
@@ -1375,14 +1375,14 @@
     {
       "ecosystem": "cargo",
       "name": "curve25519-dalek",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "license": "BSD-3-Clause",
-      "source": "https://crates.io/crates/curve25519-dalek/5.0.0",
+      "source": "https://crates.io/crates/curve25519-dalek/5.1.0",
       "texts": [
         {
           "name": "LICENSE",
-          "sha256": "403c53069750101aeb9df7e15f127056ceaf7e4e92d0b919a1f4c084afd5f1d4",
-          "source": "https://crates.io/crates/curve25519-dalek/5.0.0",
+          "sha256": "9a4eec2812a40c48df5d728f1829c7ca081178ff4baad9ba2c5ff424bf656077",
+          "source": "https://crates.io/crates/curve25519-dalek/5.1.0",
           "provenance": "crate-archive"
         }
       ]
@@ -5294,20 +5294,20 @@
     {
       "ecosystem": "cargo",
       "name": "pin-project-lite",
-      "version": "0.2.17",
+      "version": "0.2.19",
       "license": "Apache-2.0 OR MIT",
-      "source": "https://crates.io/crates/pin-project-lite/0.2.17",
+      "source": "https://crates.io/crates/pin-project-lite/0.2.19",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
-          "source": "https://crates.io/crates/pin-project-lite/0.2.17",
+          "source": "https://crates.io/crates/pin-project-lite/0.2.19",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "source": "https://crates.io/crates/pin-project-lite/0.2.17",
+          "source": "https://crates.io/crates/pin-project-lite/0.2.19",
           "provenance": "crate-archive"
         }
       ]

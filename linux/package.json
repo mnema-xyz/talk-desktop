@@ -39,7 +39,9 @@
   },
   "desktopName": "mnema-desktop-dev.desktop",
   "overrides": {
+    "@electron/asar": "4.3.4",
     "minimatch@>=7 <11": "11.0.10",
+    "rimraf": "6.1.4",
     "tar": "8.1.0"
   }
 }

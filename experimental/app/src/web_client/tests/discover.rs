@@ -94,7 +94,8 @@ fn network_failures_are_told_apart() {
 }
 
 /// The app's own HTTPS client against public hosts on the current Let's
-/// Encrypt chains (ECDSA root X2 and RSA root X1). Needs the network. It catches a system TLS
+/// Encrypt chains (ECDSA, issuer YE; RSA, issuer YR). The old valid-isrgroot*
+/// test hosts no longer resolve, so these are real production hosts. Needs the network. It catches a system TLS
 /// stack that cannot build or revocation-check a new public chain.
 #[tokio::test]
 async fn public_https_hosts_are_reachable() {
@@ -103,8 +104,8 @@ async fn public_https_hosts_are_reachable() {
         .build()
         .unwrap();
     for host in [
-        "https://valid-isrgrootx2.letsencrypt.org/",
-        "https://valid-isrgrootx1.letsencrypt.org/",
+        "https://acme-v02.api.letsencrypt.org/directory",
+        "https://community.letsencrypt.org/",
         "https://letsencrypt.org/",
     ] {
         let response = client.get(host).send().await;

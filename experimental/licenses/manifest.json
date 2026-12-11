@@ -1,7 +1,7 @@
 {
   "schema": "mnema-desktop-license-bundle-v1",
   "scope": "Conservative locked Rust graph and production npm closure; not a claim that all packages are linked.",
-  "cargo_lock_sha256": "e5420ccf8daba8d365f61dcb79becd7f4a8acc992b5e81d6998ae4412a96b594",
+  "cargo_lock_sha256": "a0436242521fa657b24b9e56a9fc38e0c313d454c0ec0f61940f2ed122757825",
   "npm_lock_sha256": "53b69e25b8790f35b9819f2d83232a2eb47f438e76bcfd88be813a8d2f67d935",
   "supplemental": {
     "rust_standard_library": {
@@ -6527,20 +6527,20 @@
     {
       "ecosystem": "cargo",
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "source": "https://crates.io/crates/serde/1.0.229",
+      "source": "https://crates.io/crates/serde/1.0.230",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "source": "https://crates.io/crates/serde/1.0.229",
+          "source": "https://crates.io/crates/serde/1.0.230",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "source": "https://crates.io/crates/serde/1.0.229",
+          "source": "https://crates.io/crates/serde/1.0.230",
           "provenance": "crate-archive"
         }
       ]
@@ -6548,20 +6548,20 @@
     {
       "ecosystem": "cargo",
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "source": "https://crates.io/crates/serde_core/1.0.229",
+      "source": "https://crates.io/crates/serde_core/1.0.230",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "source": "https://crates.io/crates/serde_core/1.0.229",
+          "source": "https://crates.io/crates/serde_core/1.0.230",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "source": "https://crates.io/crates/serde_core/1.0.229",
+          "source": "https://crates.io/crates/serde_core/1.0.230",
           "provenance": "crate-archive"
         }
       ]
@@ -6569,20 +6569,20 @@
     {
       "ecosystem": "cargo",
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "source": "https://crates.io/crates/serde_derive/1.0.229",
+      "source": "https://crates.io/crates/serde_derive/1.0.230",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "source": "https://crates.io/crates/serde_derive/1.0.229",
+          "source": "https://crates.io/crates/serde_derive/1.0.230",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "source": "https://crates.io/crates/serde_derive/1.0.229",
+          "source": "https://crates.io/crates/serde_derive/1.0.230",
           "provenance": "crate-archive"
         }
       ]
@@ -6611,20 +6611,20 @@
     {
       "ecosystem": "cargo",
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
-      "source": "https://crates.io/crates/serde_json/1.0.154",
+      "source": "https://crates.io/crates/serde_json/1.0.157",
       "texts": [
         {
           "name": "LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "source": "https://crates.io/crates/serde_json/1.0.154",
+          "source": "https://crates.io/crates/serde_json/1.0.157",
           "provenance": "crate-archive"
         },
         {
           "name": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "source": "https://crates.io/crates/serde_json/1.0.154",
+          "source": "https://crates.io/crates/serde_json/1.0.157",
           "provenance": "crate-archive"
         }
       ]

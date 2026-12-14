@@ -81,8 +81,8 @@ There is no external security audit.
   14 and newer, a session partition on Linux) and its own connection. Removing a
   server wipes its stored session and its local data from this device. The
   taskbar or dock badge is the sum of the mentions; a toast names its server
-  and brings it to the front when used. A server's page costs about 110 to
-  260 MB, so pages are made only when needed and closed when idle: at start
+  and brings it to the front when used. Pages are made only when needed and
+  closed when idle: at start
   only the server in front loads, an imported list adds servers to the rail
   and opens nothing, and a page hidden for more than 10 minutes is closed
   while more than 4 run, unless it holds an unsent draft, an upload or a Talk

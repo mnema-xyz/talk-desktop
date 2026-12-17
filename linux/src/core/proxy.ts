@@ -13,7 +13,7 @@ import { DATA_CSP, type Resp, errorResp } from './resp.ts'
 
 export { LARGE_BODY_BUDGET, Limits, MAX_BODY, SMALL_BODY } from './proxylimits.ts'
 export { type Resp, plain } from './resp.ts'
-export { APP_CSP, LEGACY_APP_CSP, appCsp, mimeFor, serveBundle } from './staticserve.ts'
+export { APP_CSP, LEGACY_APP_CSP, TRUSTED_APP_CSP, appCsp, mimeFor, serveBundle } from './staticserve.ts'
 
 /** The selected instance. */
 export interface Instance {

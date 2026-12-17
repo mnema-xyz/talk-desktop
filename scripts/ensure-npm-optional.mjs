@@ -28,6 +28,19 @@ export function hostLibc() {
   return null;
 }
 
+// npm runs through cmd.exe on Windows (`shell: true`; Node refuses to start a
+// .cmd file without it), so the package spec must hold nothing a shell reads.
+// A lockfile entry that does not look like a package name and a version fails.
+const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const PACKAGE_VERSION = /^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/;
+
+export function safeSpec(name, version) {
+  if (typeof name !== 'string' || typeof version !== 'string' || !PACKAGE_NAME.test(name) || !PACKAGE_VERSION.test(version)) {
+    throw new Error(`refusing to install an unexpected package spec: ${JSON.stringify(`${name}@${version}`)}`);
+  }
+  return `${name}@${version}`;
+}
+
 export function wanted(lock, prefix, platform = process.platform, arch = process.arch, libc = hostLibc()) {
   const out = [];
   for (const [path, entry] of Object.entries(lock.packages ?? {})) {
@@ -37,6 +50,7 @@ export function wanted(lock, prefix, platform = process.platform, arch = process
     if (entry.os && !entry.os.includes(platform)) continue;
     if (entry.cpu && !entry.cpu.includes(arch)) continue;
     if (entry.libc && (!libc || !entry.libc.includes(libc))) continue;
+    safeSpec(name, entry.version);
     out.push({ name, version: entry.version });
   }
   return out;
@@ -63,6 +77,8 @@ export function ensure(dir, prefix, { install = defaultInstall, platform, arch, 
 }
 
 function defaultInstall(dir, spec) {
+  const at = spec.lastIndexOf('@');
+  safeSpec(spec.slice(0, at), spec.slice(at + 1));
   const run = spawnSync('npm', ['install', '--no-save', '--ignore-scripts', '--no-audit', '--no-fund', spec], {
     cwd: dir, stdio: 'inherit', shell: process.platform === 'win32',
   });

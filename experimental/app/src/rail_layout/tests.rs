@@ -192,3 +192,33 @@ fn folder_ids_made_by_the_host_are_told_from_server_ids() {
     assert!(!is_folder_id("f-1"));
     assert!(!is_folder_id("0123456789abcdef"));
 }
+
+#[test]
+fn a_stored_folder_cannot_take_the_id_of_a_server() {
+    let server = "0123456789abcdef".to_string();
+    let other = "fedcba9876543210".to_string();
+    let items = vec![
+        Item::Folder {
+            id: server.clone(),
+            name: "Hostile".into(),
+            color: None,
+            collapsed: false,
+            servers: vec![server.clone()],
+        },
+        // Shaped like a server id although no server has it.
+        Item::Folder {
+            id: "1111111111111111".into(),
+            name: "Hostile".into(),
+            color: None,
+            collapsed: false,
+            servers: vec![other.clone()],
+        },
+        Item::Server { id: server.clone() },
+    ];
+    let known = vec![server.clone(), other.clone()];
+    let layout = Layout::load(Some(items), BTreeMap::new(), &known, &known);
+    assert_eq!(
+        layout.items,
+        vec![Item::Server { id: server }, Item::Server { id: other }]
+    );
+}

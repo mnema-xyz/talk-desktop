@@ -105,7 +105,13 @@ impl Layout {
                     collapsed,
                     servers,
                 } => {
-                    if !loadable_folder_id(&id) || !folders.insert(id.clone()) {
+                    // A folder never carries the id of a server, or an id shaped like
+                    // one: the rail would resolve it to two items.
+                    if !loadable_folder_id(&id)
+                        || crate::web_bundle::is_hex_id16(&id)
+                        || known.contains(&id)
+                        || !folders.insert(id.clone())
+                    {
                         continue;
                     }
                     let servers: Vec<String> = servers

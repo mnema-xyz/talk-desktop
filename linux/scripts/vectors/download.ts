@@ -70,6 +70,9 @@ export function downloadErrors(): { sentences: Record<string, string>, reasons: 
     `${'x'.repeat(310)}`,
     `${'é'.repeat(299)}. more`,
     'emoji \u{1F600} stays',
+    'refused \u202etxt.exe\u202c now',
+    'a\u200bb\u2066c\u2069d\u{E0041}e\uFEFF',
+    '\u202e\u200b',
   ]
   return { sentences: { ...SENTENCES }, reasons: { ...REASONS }, messages: inputs.map((input) => ({ input, output: cleanMessage(input) })) }
 }

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ensure, hostLibc, wanted } from './ensure-npm-optional.mjs';
+import { ensure, hostLibc, safeSpec, wanted } from './ensure-npm-optional.mjs';
 
 const lock = {
   packages: {
@@ -109,4 +109,14 @@ test('a package that is still missing, or at another version, fails the build', 
   const dir = project({ '@tauri-apps/cli-win32-x64-msvc': '2.12.3' });
   assert.throws(() => ensure(dir, '@tauri-apps/cli-', { install: () => {}, platform: 'win32', arch: 'x64' }), /still missing/);
   rmSync(dir, { recursive: true });
+});
+
+test('a lockfile entry with shell metacharacters is refused before npm is started', () => {
+  for (const version of ['1.0.0 & calc', '1.0.0"; calc', '$(calc)', '1.0', '', '1.0.0|x']) {
+    const bad = { packages: { 'node_modules/@tauri-apps/cli-win32-x64-msvc': { version, optional: true, os: ['win32'], cpu: ['x64'] } } };
+    assert.throws(() => wanted(bad, '@tauri-apps/cli-', 'win32', 'x64'), /unexpected package spec/, version);
+  }
+  const badName = { packages: { 'node_modules/@tauri-apps/cli-x&y': { version: '1.0.0', optional: true } } };
+  assert.throws(() => wanted(badName, '@tauri-apps/cli-', 'win32', 'x64'), /unexpected package spec/);
+  assert.equal(safeSpec('@tauri-apps/cli-win32-x64-msvc', '2.12.4-rc.1'), '@tauri-apps/cli-win32-x64-msvc@2.12.4-rc.1');
 });

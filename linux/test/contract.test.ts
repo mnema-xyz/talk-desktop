@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { APP_CSP, LEGACY_APP_CSP } from '../src/core/proxy.ts'
+import { APP_CSP, LEGACY_APP_CSP, TRUSTED_APP_CSP } from '../src/core/proxy.ts'
 
 // The Tauri host and this client implement one host contract twice. These
 // tests read both sources, so a limit, policy or list changed on one side only
@@ -41,7 +41,7 @@ function rustConcat(name: string): string {
 
 test('the content security policies are the ones of the Tauri host, except for its IPC schemes', () => {
   const ipc = "connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost"
-  for (const [name, own] of [['APP_CSP', APP_CSP], ['LEGACY_APP_CSP', LEGACY_APP_CSP]] as const) {
+  for (const [name, own] of [['APP_CSP', APP_CSP], ['LEGACY_APP_CSP', LEGACY_APP_CSP], ['TRUSTED_APP_CSP', TRUSTED_APP_CSP]] as const) {
     const host = rustConcat(name)
     assert.ok(host.includes(ipc), `${name} keeps the IPC schemes`)
     assert.equal(host.replace(ipc, "connect-src 'self'"), own, name)

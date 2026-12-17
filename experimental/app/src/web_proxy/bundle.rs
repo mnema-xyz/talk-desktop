@@ -14,7 +14,9 @@ pub const APP_CSP: &str = concat!(
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 );
 
-/// The policy of bundles before 1.1.0: their emoji picker writes a `<style>`
+/// The policy of bundles before 1.1.0 (L32: delete it, and refuse such bundles
+/// in `web_bundle`, once the trust statement's `security_floor` is at least
+/// 1.1.0; it is kept only for 1.0.x instances until then): their emoji picker writes a `<style>`
 /// element and `style` attributes, so they need `'unsafe-inline'`. The host can
 /// still load such a bundle (a 1.0.x instance) and the strict policy would
 /// show its picker unstyled.
@@ -26,12 +28,32 @@ pub const LEGACY_APP_CSP: &str = concat!(
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 );
 
+/// `APP_CSP` plus the Trusted Types directives of the server's SPA policy
+/// (`httpx.SPAContentSecurityPolicy`): a plain string at an HTML or script sink
+/// is refused. Only bundles that create the four policies get it (see
+/// `app_csp`), a bundle without them would not start.
+pub const TRUSTED_APP_CSP: &str = concat!(
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ",
+    "style-src 'self'; style-src-attr 'none'; ",
+    "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; ",
+    "connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; worker-src 'self' blob:; ",
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; ",
+    "require-trusted-types-for 'script'; ",
+    "trusted-types vue mnema-markdown mnema-script-url mnema-emoji-picker"
+);
+
 /// First bundle version that runs under `APP_CSP`.
 const STRICT_STYLE_FROM: Version = Version(1, 1, 0);
 
+/// First bundle version that runs under `TRUSTED_APP_CSP` (mnema-talk 3.0.4:
+/// "the web app requires Trusted Types").
+const TRUSTED_TYPES_FROM: Version = Version(3, 0, 4);
+
 /// The policy for a verified bundle, by the version in its signed manifest.
 pub fn app_csp(version: Version) -> &'static str {
-    if version >= STRICT_STYLE_FROM {
+    if version >= TRUSTED_TYPES_FROM {
+        TRUSTED_APP_CSP
+    } else if version >= STRICT_STYLE_FROM {
         APP_CSP
     } else {
         LEGACY_APP_CSP

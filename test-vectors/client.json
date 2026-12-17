@@ -386,6 +386,26 @@
    "allowed": true
   },
   {
+   "url": "mailto:user@example.invalid?subject=Hi&body=Hello&cc=a@example.invalid&bcc=b@example.invalid",
+   "allowed": true
+  },
+  {
+   "url": "mailto:user@example.invalid?Subject=Hi&BCC=b@example.invalid",
+   "allowed": true
+  },
+  {
+   "url": "mailto:user@example.invalid?attach=C:%5Csecret.txt",
+   "allowed": false
+  },
+  {
+   "url": "mailto:user@example.invalid?subject=Hi&Attachment=x",
+   "allowed": false
+  },
+  {
+   "url": "mailto:user@example.invalid?x-mailer=evil",
+   "allowed": false
+  },
+  {
    "url": "tel:+4930123456",
    "allowed": false
   },

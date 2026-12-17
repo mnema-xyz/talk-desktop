@@ -289,14 +289,16 @@ async fn error_message(response: &mut reqwest::Response, idle: Duration) -> Opti
     clean_message(value.get("error")?.get("message")?.as_str()?)
 }
 
-/// A server message as the person may see it: control characters become
-/// spaces, runs of spaces one, no surrounding spaces or final full stops, at
+/// A server message as the person may see it: invisible format characters
+/// (bidi overrides, zero-width spaces, tag characters, as in a notification)
+/// are dropped, control characters become spaces, runs of spaces one, no surrounding spaces or final full stops, at
 /// most MAX_MESSAGE_CHARS characters; nothing when nothing is left. Shared
 /// with the Linux client.
 pub fn clean_message(message: &str) -> Option<String> {
     let mut kept = String::with_capacity(message.len());
     for c in message
         .chars()
+        .filter(|c| !crate::web_notify::is_invisible(*c))
         .map(|c| if c.is_control() { ' ' } else { c })
     {
         if !(c == ' ' && kept.ends_with(' ')) {

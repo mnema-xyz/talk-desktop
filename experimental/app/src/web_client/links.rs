@@ -6,6 +6,10 @@ use super::{
 };
 use url::Url;
 
+/// The only fields of a `mailto:` query that reach the mail program. Others
+/// (`attach`, `attachment`, `x-*`, ...) are read by some clients as commands.
+const MAILTO_FIELDS: [&str; 5] = ["to", "cc", "bcc", "subject", "body"];
+
 pub(super) fn external_allowed(url: &Url) -> bool {
     match url.scheme() {
         "https" => {
@@ -20,6 +24,9 @@ pub(super) fn external_allowed(url: &Url) -> bool {
             !url.path().is_empty()
                 && url.as_str().len() <= 2048
                 && !url.as_str().chars().any(char::is_control)
+                && url
+                    .query_pairs()
+                    .all(|(key, _)| MAILTO_FIELDS.contains(&key.to_ascii_lowercase().as_str()))
         }
         _ => false,
     }

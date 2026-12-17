@@ -18,6 +18,7 @@ test('the pinned values are the ones of the Tauri host', () => {
   const conf = JSON.parse(app('tauri.conf.json')) as { plugins: { updater: { pubkey: string, endpoints: string[], requireSignedVersion: boolean } } }
   assert.equal(UPDATER_PUBKEY, conf.plugins.updater.pubkey)
   assert.deepEqual([...UPDATER_ENDPOINTS], conf.plugins.updater.endpoints)
+  assert.ok(UPDATER_ENDPOINTS.every((e) => !e.includes('msch128')), 'the old personal-account endpoint is gone')
   assert.equal(conf.plugins.updater.requireSignedVersion, true)
 })
 

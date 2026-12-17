@@ -6,6 +6,7 @@
  * must pass in both.
  */
 import { asU32, parseStrictJson } from './json.ts'
+import { INVISIBLE } from './notify.ts'
 import { type ServerInfo } from './store.ts'
 import { parseVersion } from './version.ts'
 
@@ -144,7 +145,8 @@ const MAX_NAME_CHARS = 80
 
 /**
  * The name a server gives itself in `/api/health` (its Owner's community name,
- * else its host), or null. It is only ever shown as text, so control
+ * else its host), or null. It is only ever shown as text, so invisible
+ * format characters (bidi overrides, zero-width) are dropped, control
  * characters become spaces and it is capped. Port of `parse_community_name`
  * in `experimental/app/src/web_client.rs`.
  */
@@ -159,16 +161,19 @@ export function parseCommunityName(bytes: Uint8Array): string | null {
   const raw = (health as Record<string, unknown>)['community_name']
   if (typeof raw !== 'string') return null
   // eslint-disable-next-line no-control-regex -- the control characters are what is removed or refused here
-  const name = Array.from(raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').split(/\s+/).filter(Boolean).join(' ')).slice(0, MAX_NAME_CHARS).join('')
+  const name = Array.from(raw.replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').split(/\s+/).filter(Boolean).join(' ')).slice(0, MAX_NAME_CHARS).join('')
   return name === '' ? null : name
 }
+
+const MAILTO_FIELDS = new Set(['to', 'cc', 'bcc', 'subject', 'body'])
 
 /** Links that may leave the app, after a confirmation: HTTPS to a host without credentials, or a mailto: address; bounded. */
 export function externalAllowed(url: URL): boolean {
   if (url.protocol === 'https:') return url.hostname !== '' && url.username === '' && url.password === '' && url.href.length <= 4096
   // The web app links an e-mail address in a message as `mailto:`. No other scheme (tel:, file:, an app's own) leaves the app.
+  // Only these query fields reach the mail program: others (`attach`, `attachment`, `x-*`) are read by some clients as commands.
   // eslint-disable-next-line no-control-regex -- the control characters are what is removed or refused here
-  if (url.protocol === 'mailto:') return url.pathname !== '' && url.href.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(url.href)
+  if (url.protocol === 'mailto:') return url.pathname !== '' && url.href.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(url.href) && [...url.searchParams.keys()].every((key) => MAILTO_FIELDS.has(key.toLowerCase()))
   return false
 }
 

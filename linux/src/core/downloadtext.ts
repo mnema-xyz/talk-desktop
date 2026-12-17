@@ -1,3 +1,5 @@
+import { INVISIBLE } from './notify.ts'
+
 /**
  * What the error dialog says about a download that saved nothing. The same
  * table is in the Tauri host (`src/web_download/text.rs`); `download_errors`
@@ -55,12 +57,13 @@ const isControl = (c: string): boolean => {
 }
 
 /**
- * A server message as the person may see it: control characters become
+ * A server message as the person may see it: invisible format characters
+ * (bidi overrides, zero-width spaces, tag characters) are dropped, control characters become
  * spaces, runs of spaces one, no surrounding spaces or final full stops, at most 300 characters; null when
  * nothing is left. Blanks are spaces here, as in the Rust host.
  */
 export function cleanMessage(message: string): string | null {
-  const kept = [...message].map((c) => (isControl(c) ? ' ' : c)).join('').replace(/ {2,}/g, ' ')
+  const kept = [...message.replace(INVISIBLE, '')].map((c) => (isControl(c) ? ' ' : c)).join('').replace(/ {2,}/g, ' ')
   const cut = [...kept.replace(/^ +| +$/g, '')].slice(0, MAX_MESSAGE_CHARS).join('').replace(/[ .]+$/, '')
   return cut === '' ? null : cut
 }

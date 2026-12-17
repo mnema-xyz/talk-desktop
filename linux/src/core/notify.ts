@@ -12,6 +12,15 @@ export const MAX_BADGE = 999
 /** Shortest gap between two toasts. */
 export const MIN_GAP_MS = 300
 
+/**
+ * The invisible format characters that are dropped from text a server controls:
+ * soft hyphen, bidi marks, overrides and isolates, zero-width spaces, the word
+ * joiner, the byte order mark and the tag characters. The same set as
+ * `is_invisible` in the Tauri host (`web_notify`); the zero-width joiner and
+ * non-joiner stay.
+ */
+export const INVISIBLE = /[\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu
+
 export function cleanText(text: string, max: number): string {
   const flat = text.replace(/[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu, ' ').split(/\s+/u).filter((part) => part !== '').join(' ')
   const chars = Array.from(flat)

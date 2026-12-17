@@ -105,6 +105,7 @@ fn only_https_links_and_mail_addresses_leave_the_app() {
         "https://example.org/x?y=1",
         "mailto:alice@example.org",
         "mailto:alice@example.org?subject=Hi%20there",
+        "mailto:alice@example.org?Subject=Hi&CC=b@example.org&bcc=c@example.org&body=x",
     ] {
         assert!(external_allowed(&url(ok)), "{ok}");
     }
@@ -117,6 +118,9 @@ fn only_https_links_and_mail_addresses_leave_the_app() {
         "mnema://localhost/api/x",
         "https://user:pw@example.org/",
         "mailto:",
+        "mailto:alice@example.org?attach=C:%5Csecret.txt",
+        "mailto:alice@example.org?subject=Hi&ATTACHMENT=x",
+        "mailto:alice@example.org?x-mailer=evil",
     ] {
         assert!(!external_allowed(&url(refused)), "{refused}");
     }

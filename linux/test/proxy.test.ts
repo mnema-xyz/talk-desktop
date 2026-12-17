@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import { verifyBundle } from '../src/core/bundle.ts'
 import { Jar, MAX_COOKIES, type Vault } from '../src/core/cookies.ts'
-import { APP_CSP, RANGE_WINDOW, clampRange, LEGACY_APP_CSP, appCsp, LARGE_BODY_BUDGET, Limits, MAX_BODY, SMALL_BODY, forward, inlineSafe, mimeFor, payloadTooLarge, serveBundle, target, type Instance, type Resp } from '../src/core/proxy.ts'
+import { APP_CSP, RANGE_WINDOW, clampRange, LEGACY_APP_CSP, TRUSTED_APP_CSP, appCsp, LARGE_BODY_BUDGET, Limits, MAX_BODY, SMALL_BODY, forward, inlineSafe, mimeFor, payloadTooLarge, serveBundle, target, type Instance, type Resp } from '../src/core/proxy.ts'
 import { bundle, spec, trusted } from './helpers/fixtures.ts'
 import { appHandler } from '../src/main/protocol.ts'
 import type { Trusted } from '../src/core/trusted.ts'
@@ -56,9 +56,14 @@ test('the bundle is served with the app policy, the shell for client-side routes
 test('bundles from 1.1.0 get the strict style policy, older ones keep inline styles', () => {
   const files: [string, string][] = [['index.html', '<html>app</html>']]
   const csp = (version: string) => header(serveBundle(verifyBundle(bundle(spec(version, { files })), trusted(7)), 'GET', '/'), 'content-security-policy')
-  for (const version of ['1.1.0', '1.1.1', '1.2.0', '2.0.0']) {
+  for (const version of ['1.1.0', '1.1.1', '1.2.0', '2.0.0', '3.0.3']) {
     assert.equal(csp(version), APP_CSP, version)
   }
+  for (const version of ['3.0.4', '3.0.5', '3.3.23', '4.0.0']) {
+    assert.equal(csp(version), TRUSTED_APP_CSP, version)
+  }
+  assert.ok(TRUSTED_APP_CSP.startsWith(APP_CSP))
+  assert.ok(TRUSTED_APP_CSP.endsWith("require-trusted-types-for 'script'; trusted-types vue mnema-markdown mnema-script-url mnema-emoji-picker"))
   for (const version of ['0.8.0', '1.0.0', '1.0.1', '1.0.99']) {
     assert.equal(csp(version), LEGACY_APP_CSP, version)
   }
@@ -115,6 +120,17 @@ test('the jar persists only durable cookies and drops expired ones on load', () 
   assert.equal(statSync(path).mode & 0o777, 0o600)
   assert.equal(new Jar(path, null, 200).header(201), 'keep=1')
   assert.equal(new Jar('/nonexistent/dir/jar.json', null, 0).header(0), null)
+})
+
+test('a jar file that was left with looser permissions is private again after a save', () => {
+  const path = join(tmp(), 'jar.json')
+  writeFileSync(path, '[]')
+  chmodSync(path, 0o644)
+  const jar = new Jar(path, null, 100)
+  jar.store(['keep=1; Max-Age=1000'], true, 100)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.equal(new Jar(path, null, 200).header(201), 'keep=1')
+  assert.equal(existsSync(`${path}.partial`), false)
 })
 
 class Memory implements Vault {

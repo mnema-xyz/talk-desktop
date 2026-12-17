@@ -19,13 +19,11 @@ export const LATEST_RELEASE_URL = 'https://api.github.com/repos/mnema-xyz/talk/r
 /** minisign public key of the updater, in the text form of `tauri.conf.json`. */
 export const UPDATER_PUBKEY = 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg3MUUyOTlDQUVCRjZCMkYKUldRdmE3K3VuQ2tlaDdOajlZaG9vbENvRFBXQmtQd1pKUjZmK1hwRW8rSCt4b04rZzhwWVY3SkEK'
 /**
- * The update feed, tried in order: the repository has moved to mnema-xyz
- * (talk-desktop); the old msch128 path redirects and stays as a fallback.
- * The feed is minisign-verified either way.
+ * The update feed: the repository's own address under mnema-xyz. The old
+ * msch128 path is no longer a fallback. The feed is minisign-verified.
  */
 export const UPDATER_ENDPOINTS: readonly string[] = [
-  'https://github.com/mnema-xyz/talk-desktop/releases/latest/download/latest.json',
-  'https://github.com/msch128/mnema-talk-desktop/releases/latest/download/latest.json'
+  'https://github.com/mnema-xyz/talk-desktop/releases/latest/download/latest.json'
 ]
 /** The release page that deb installs point their users to. */
 export const RELEASES_PAGE = 'https://github.com/mnema-xyz/talk-desktop/releases/latest'

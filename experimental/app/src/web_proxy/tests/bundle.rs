@@ -50,6 +50,8 @@ fn bundles_from_1_1_0_get_the_strict_style_policy_and_older_ones_keep_inline_sty
         ("1.1.1", true),
         ("1.2.0", true),
         ("2.0.0", true),
+        ("3.0.4", true),
+        ("3.3.23", true),
     ] {
         let mut spec = Spec::new(version);
         spec.files = vec![("index.html", "<html>shell</html>")];
@@ -57,6 +59,15 @@ fn bundles_from_1_1_0_get_the_strict_style_policy_and_older_ones_keep_inline_sty
         let resp = serve_bundle(&b, "GET", "/");
         let csp = header(&resp, "content-security-policy").unwrap();
         assert_eq!(csp, app_csp(b.version), "{version}");
+        let (major, minor, patch) = {
+            let mut p = version.split('.').map(|n| n.parse::<u32>().unwrap());
+            (p.next().unwrap(), p.next().unwrap(), p.next().unwrap())
+        };
+        assert_eq!(
+            csp.contains("require-trusted-types-for 'script'"),
+            (major, minor, patch) >= (3, 0, 4),
+            "{version}"
+        );
         if strict {
             assert!(
                 csp.contains("style-src 'self'; style-src-attr 'none';"),
@@ -72,6 +83,11 @@ fn bundles_from_1_1_0_get_the_strict_style_policy_and_older_ones_keep_inline_sty
         }
     }
     assert!(!APP_CSP.contains("unsafe-inline"));
+    assert!(!TRUSTED_APP_CSP.contains("unsafe-inline"));
+    assert!(TRUSTED_APP_CSP.ends_with(
+        "require-trusted-types-for 'script'; trusted-types vue mnema-markdown mnema-script-url mnema-emoji-picker"
+    ));
+    assert!(TRUSTED_APP_CSP.starts_with(APP_CSP));
 }
 
 #[test]

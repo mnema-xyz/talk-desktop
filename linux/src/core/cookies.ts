@@ -6,8 +6,9 @@
  * (libsecret via Electron's safeStorage) where one exists; the 0600 file in the
  * application data directory is only the fallback for systems without one.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { writeFileAtomic } from './atomic.ts'
 
 export const MAX_COOKIES = 32
 /** Longest Max-Age kept, in seconds (400 days); a longer digit string would overflow to Infinity and be lost at the next restart. */
@@ -175,6 +176,9 @@ function writePrivate(file: string | null, raw: Buffer): void {
   if (!file) return
   try {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-    writeFileSync(file, raw, { mode: 0o600 })
+    // Temp file + rename: the new file is created 0600 even when an older one
+    // had looser permissions, and a reader never sees a half-written jar.
+    writeFileAtomic(file, raw, { mode: 0o600 })
+    chmodSync(file, 0o600)
   } catch { /* the session is kept in memory only */ }
 }

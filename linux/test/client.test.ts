@@ -18,6 +18,8 @@ test('the name a server gives itself is cleaned before it is shown', () => {
   const name = (body: string) => parseCommunityName(Buffer.from(body))
   const ok = '"status":"ok","version":"1.3.0","web_client_api":1'
   assert.equal(name(`{${ok},"community_name":"  Lantern\\n Fox "}`), 'Lantern Fox')
+  assert.equal(name(`{${ok},"community_name":"Lan\\u202etern\\u200b \\u2066Fox\\u2069\\udb40\\udc41"}`), 'Lantern Fox')
+  assert.equal(name(`{${ok},"community_name":"\\u202e\\u200b"}`), null)
   assert.equal(name(`{${ok}}`), null)
   assert.equal(name(`{${ok},"community_name":"   "}`), null)
   assert.equal(name(`{${ok},"community_name":7}`), null)
@@ -30,6 +32,10 @@ test('external links cannot launch files, scripts or credentialed targets', () =
   assert.ok(externalAllowed(new URL('https://example.invalid/page?q=value')))
   assert.ok(externalAllowed(new URL('mailto:user@example.invalid')))
   assert.ok(externalAllowed(new URL('mailto:user@example.invalid?subject=Hi%20there')))
+  assert.ok(externalAllowed(new URL('mailto:user@example.invalid?Subject=Hi&CC=a@example.invalid&bcc=b@example.invalid&body=x')))
+  for (const bad of ['mailto:u@example.invalid?attach=C:%5Cx', 'mailto:u@example.invalid?subject=Hi&Attachment=x', 'mailto:u@example.invalid?x-mailer=evil']) {
+    assert.ok(!externalAllowed(new URL(bad)), bad)
+  }
   assert.ok(!externalAllowed(new URL('mailto:')))
   assert.ok(!externalAllowed(new URL(`mailto:${'a'.repeat(2100)}@example.invalid`)))
   for (const raw of ['file:///tmp/example', 'javascript:alert(1)', 'tel:+4930123456', 'https://user:password@example.invalid/', 'http://example.invalid/']) {

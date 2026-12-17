@@ -63,7 +63,7 @@ pub enum Permission {
 /// the byte order mark and the tag characters (which spell ASCII text that no
 /// one sees). The zero-width joiner stays (emoji sequences need it) and so does the
 /// zero-width non-joiner (Persian words need it).
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(
         c,
         '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}'..='\u{200f}'

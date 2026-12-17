@@ -120,8 +120,8 @@ fn the_pinned_key_and_endpoint_in_the_config_are_usable() {
         .decode(updater["pubkey"].as_str().unwrap())
         .unwrap();
     assert!(minisign_verify::PublicKey::decode(std::str::from_utf8(&key).unwrap()).is_ok());
-    // The new home of the repository first, the old path (which redirects
-    // after the move, and is the only one before it) as the fallback.
+    // Only the repository's own address: the old personal-account path is gone,
+    // so a lost rename redirect cannot serve (or withhold) the update feed.
     let endpoints: Vec<&str> = updater["endpoints"]
         .as_array()
         .unwrap()
@@ -130,10 +130,7 @@ fn the_pinned_key_and_endpoint_in_the_config_are_usable() {
         .collect();
     assert_eq!(
         endpoints,
-        [
-            "https://github.com/mnema-xyz/talk-desktop/releases/latest/download/latest.json",
-            "https://github.com/msch128/mnema-talk-desktop/releases/latest/download/latest.json",
-        ]
+        ["https://github.com/mnema-xyz/talk-desktop/releases/latest/download/latest.json"]
     );
     for endpoint in endpoints {
         let url = Url::parse(endpoint).unwrap();

@@ -1028,6 +1028,18 @@
    {
     "input": "emoji 😀 stays",
     "output": "emoji 😀 stays"
+   },
+   {
+    "input": "refused ‮txt.exe‬ now",
+    "output": "refused txt.exe now"
+   },
+   {
+    "input": "a​b⁦c⁩d󠁁e﻿",
+    "output": "abcde"
+   },
+   {
+    "input": "‮​",
+    "output": null
    }
   ]
  }

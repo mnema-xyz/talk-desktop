@@ -13,3 +13,10 @@ experimental/app/target/
 /linux/release/
 /linux/bundle/
 /signed-package/
+
+# Local secrets: never commit env files or key material
+.env
+.env.*
+!.env.example
+*.pem
+*.key

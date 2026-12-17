@@ -3,6 +3,20 @@
 What changed for the people who use the desktop client. Releases up to 1.3.5
 are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/releases).
 
+## 1.4.2
+
+### Security hardening
+
+- The desktop content security policy enables Trusted Types for web bundles
+  from 3.0.4 on.
+- On Linux the cookie fallback file is written atomically and readable only by
+  its owner.
+- `mailto:` links keep only the to, cc, bcc, subject and body fields.
+- Stored rail folders that take a server id are rejected, and invisible format
+  characters are removed from download error messages and community names.
+- The updater no longer lists the old personal update endpoint.
+- `ensure-npm-optional` validates package specs before running `npm install`.
+
 ## 1.4.1
 
 ### Dependency and security updates

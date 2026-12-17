@@ -22,7 +22,7 @@ export const MIN_GAP_MS = 300
 export const INVISIBLE = /[\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu
 
 export function cleanText(text: string, max: number): string {
-  const flat = text.replace(/[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu, ' ').split(/\s+/u).filter((part) => part !== '').join(' ')
+  const flat = text.replace(INVISIBLE, '').replace(/\p{Cc}/gu, ' ').split(/\s+/u).filter((part) => part !== '').join(' ')
   const chars = Array.from(flat)
   if (chars.length <= max) return flat
   return `${chars.slice(0, Math.max(0, max - 1)).join('')}…`

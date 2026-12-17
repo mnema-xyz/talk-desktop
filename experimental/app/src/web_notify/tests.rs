@@ -214,3 +214,20 @@ fn only_the_instance_window_is_allowed_to_notify() {
     }
     assert!(instance);
 }
+
+#[test]
+fn clean_matches_the_vectors_shared_with_the_linux_client() {
+    let v: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../test-vectors/notify-clean.json")).unwrap();
+    for c in v["cases"].as_array().unwrap() {
+        assert_eq!(
+            clean(
+                c["input"].as_str().unwrap(),
+                c["max"].as_u64().unwrap() as usize
+            ),
+            c["output"].as_str().unwrap(),
+            "{}",
+            c["name"]
+        );
+    }
+}

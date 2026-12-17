@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { MAX_BADGE, MAX_SERVER_NAME, MAX_TITLE, MIN_GAP_MS, ToastGate, ToastGates, badgeCount, cleanText, serverMenuAction, taggedTitle, validId } from '../src/core/notify.ts'
 
 test('toast text is flattened to plain, bounded text', () => {
-  assert.equal(cleanText('a\nb\tc\u0000d‮e', 50), 'a b c d e')
+  assert.equal(cleanText('a\nb\tc\u0000d‮e', 50), 'a b c de')
   assert.equal(cleanText('  spaced   out ', 50), 'spaced out')
   const cut = cleanText('x'.repeat(500), 20)
   assert.equal(Array.from(cut).length, 20)
@@ -17,7 +17,7 @@ test('format characters that belong to words stay, bidi controls go', () => {
   const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
   assert.equal(cleanText(family, 50), family)
   assert.equal(cleanText('\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645', 50), '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645')
-  assert.equal(cleanText('a\u202Eb\u2066c\u200Fd\uFEFFe', 50), 'a b c d e')
+  assert.equal(cleanText('a\u202Eb\u2066c\u200Fd\uFEFFe', 50), 'abcde')
   // Tag characters spell ASCII text nobody sees ("ignore" below).
   assert.equal(cleanText('pay\u{E0069}\u{E0067}\u{E006E}\u{E006F}\u{E0072}\u{E0065} now', 50), 'pay now')
 })
@@ -76,4 +76,9 @@ test('only the instance page may report unread, and it never takes the server fr
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(ipc, /text\(args, 'server'\)|args\.server|args\.serverId/)
   assert.match(ipc, /registry\.report\(own\(\)\.id,/)
+})
+
+test('toast text matches the vectors shared with the Tauri host', () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../test-vectors/notify-clean.json', import.meta.url), 'utf8')) as { cases: { name: string, input: string, max: number, output: string }[] }
+  for (const c of vectors.cases) assert.equal(cleanText(c.input, c.max), c.output, c.name)
 })

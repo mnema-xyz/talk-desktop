@@ -3,6 +3,13 @@
 What changed for the people who use the desktop client. Releases up to 1.3.5
 are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/releases).
 
+## 1.4.3
+
+### Security hardening
+
+- On Linux, invisible format characters are removed from desktop notification
+  text, in the Electron client and in the Tauri host alike.
+
 ## 1.4.2
 
 ### Security hardening

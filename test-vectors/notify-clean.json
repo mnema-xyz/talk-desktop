@@ -1,0 +1,16 @@
+{
+ "format": 1,
+ "note": "What both desktop hosts show of server-controlled toast text: invisible format characters (zero-width, bidi, word joiner, soft hyphen, tags) are dropped, control characters become spaces, whitespace is collapsed, and the text is bounded to max characters with an ellipsis. Read by the Rust host (web_notify clean) and the Linux client (cleanText).",
+ "cases": [
+  { "name": "zero-width space", "input": "a​b", "max": 50, "output": "ab" },
+  { "name": "word joiner", "input": "a⁠b", "max": 50, "output": "ab" },
+  { "name": "arabic letter mark", "input": "a؜b", "max": 50, "output": "ab" },
+  { "name": "deprecated format U+206A", "input": "a⁪b", "max": 50, "output": "ab" },
+  { "name": "soft hyphen and mongolian vowel separator", "input": "a­b᠎c", "max": 50, "output": "abc" },
+  { "name": "bidi override and isolate", "input": "a‮b⁦c⁩d", "max": 50, "output": "abcd" },
+  { "name": "tag characters", "input": "a👨󠁁b", "max": 50, "output": "a👨b" },
+  { "name": "controls become spaces", "input": "a\nb\tc\u0000d", "max": 50, "output": "a b c d" },
+  { "name": "zero-width joiner stays", "input": "👨‍👩", "max": 50, "output": "👨‍👩" },
+  { "name": "cut", "input": "xxxxxxxxxx", "max": 4, "output": "xxx…" }
+ ]
+}

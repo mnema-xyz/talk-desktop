@@ -39,6 +39,10 @@ pub struct Trusted {
     /// One network round (trust statement, then bundle check) at a time. Holds
     /// when the last round ended, so servers that start together share it.
     pub(super) round: tokio::sync::Mutex<Option<std::time::Instant>>,
+    /// How many sessions have been ended for want of a held bundle. A caller
+    /// that cannot see which round ended one (a connect runs a trust round
+    /// and an install) compares it before and after.
+    ended: std::sync::atomic::AtomicU64,
 }
 
 /// How long the outcome of a round stands for servers that start right after.
@@ -81,6 +85,7 @@ impl Trusted {
             adoptable: std::sync::atomic::AtomicBool::new(adoptable),
             data_dir,
             round: tokio::sync::Mutex::new(None),
+            ended: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -171,9 +176,16 @@ impl Trusted {
                     slot.phase = Phase::Refused(WITHDRAWN.into());
                 }
                 ended = true;
+                self.ended
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
         ended
+    }
+
+    /// The number of sessions ended so far (see `ended`).
+    pub(crate) fn sessions_ended(&self) -> u64 {
+        self.ended.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// `end_unheld` under the store lock, for after an install: the floor of a

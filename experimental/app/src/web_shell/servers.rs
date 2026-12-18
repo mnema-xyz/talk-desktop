@@ -148,8 +148,24 @@ async fn connect(
 ) -> Result<Arc<Session>, String> {
     let (server, community, icon) = discover(origin).await?;
     refresh_icon(app, id, origin, icon);
-    let held = choose(trusted, &server).await?;
+    let held = choose_and_sync(app, trusted, &server).await?;
     make_session(trusted, id, origin.clone(), held, community)
+}
+
+/// `choose`, and when the round it ran (a trust statement, an install) ended a
+/// running session, the pages move now: a session on a withdrawn bundle must
+/// not wait for the next background round.
+async fn choose_and_sync(
+    app: &tauri::AppHandle,
+    trusted: &Trusted,
+    server: &crate::web_bundle::ServerInfo,
+) -> Result<crate::web_bundle::Held, String> {
+    let before = trusted.sessions_ended();
+    let held = choose(trusted, server).await;
+    if trusted.sessions_ended() != before {
+        bundles_changed(app);
+    }
+    held
 }
 
 /// A page that already exists reloads, to show what its server's slot says
@@ -207,7 +223,7 @@ pub async fn add_server(
     }
     check_room(state)?;
     let (server, community, icon) = discover(&origin).await?;
-    let held = choose(state, &server).await?;
+    let held = choose_and_sync(&app, state, &server).await?;
     let session = make_session(state, &id, origin.clone(), held, community)?;
     let origin_listed = origin.clone();
     let won = {

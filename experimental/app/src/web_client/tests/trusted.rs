@@ -68,7 +68,12 @@ fn a_bundle_that_raises_the_security_floor_ends_a_session_on_a_bundle_below_it()
     let mut fixed = Spec::new("0.9.6");
     fixed.floor = "0.9.6";
     crate::web_bundle::install_current(&trusted.store, &trusted.keys, &bundle(&fixed)).unwrap();
+    let before = trusted.sessions_ended();
     assert!(trusted.end_unheld_sessions());
+    // A connect that ran the install sees the count move and tells the shell.
+    assert_eq!(trusted.sessions_ended(), before + 1);
+    assert!(!trusted.end_unheld_sessions());
+    assert_eq!(trusted.sessions_ended(), before + 1);
     assert!(trusted.session(&id).is_none());
     let registry = trusted.registry.lock().unwrap();
     let Phase::Refused(why) = &registry.slot(&id).unwrap().phase else {

@@ -35,6 +35,10 @@ pub(crate) async fn choose(trusted: &Trusted, server: &ServerInfo) -> Result<Hel
                 if trusted.fresh() {
                     let _ =
                         crate::web_updates::check_and_install(&trusted.store, &trusted.keys).await;
+                    // The install may have raised the security floor: a session
+                    // below it stops now, as in a refresh round, not at the
+                    // next one. The caller moves the pages (`sessions_ended`).
+                    trusted.end_unheld_sessions();
                 }
                 *last = Some(std::time::Instant::now());
             }

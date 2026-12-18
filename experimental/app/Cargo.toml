@@ -61,7 +61,7 @@ libc={version="=0.2.191",optional=true}
 keyring-core = { version = "=1.1.0", optional = true }
 [dev-dependencies]
 # Signs the throwaway test releases; never part of the shipped program.
-minisign = "=0.10.0"
+minisign = "=0.11.0"
 tauri = { version = "=2.12.7", features = ["test"] }
 tokio = { version = "=1.54.1", features = ["net", "io-util", "rt", "macros"] }
 # A local TLS server with a throwaway CA for the protocol-version tests (web_tls.rs); never part of the shipped program.

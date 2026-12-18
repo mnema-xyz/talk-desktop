@@ -7,7 +7,7 @@
  * its page was closed, the host keeps its counts (`core/feed.ts`).
  */
 import { Notification } from 'electron'
-import { MAX_BODY, MAX_SERVER_NAME, cleanText } from '../core/notify.ts'
+import { MAX_BODY, MAX_SERVER_NAME, toastText } from '../core/notify.ts'
 import { Feed, applyRead, forget, mentionText } from '../core/feed.ts'
 import { gateFor } from '../core/feedbudget.ts'
 import { type PageState, pagesToUnload, takeForUnload } from '../core/sleep.ts'
@@ -40,7 +40,7 @@ export function wantsPage(ctx: Context, id: string): boolean {
 /** A quiet notification for a server without a page: no sound; the desktop's notification service decides whether it shows (do not disturb, the app's setting). */
 function quietToast(title: string, body: string): void {
   // The name comes from the server: the same plain-text cleaning as a page-driven toast.
-  if (Notification.isSupported()) new Notification({ title: cleanText(title, MAX_SERVER_NAME), body: cleanText(body, MAX_BODY), silent: true }).show()
+  if (Notification.isSupported()) new Notification({ title: toastText(title, MAX_SERVER_NAME), body: toastText(body, MAX_BODY), silent: true }).show()
 }
 
 /** Starts keeping the counts of a ready server that has no page. */

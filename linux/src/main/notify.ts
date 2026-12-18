@@ -5,7 +5,7 @@
  * page (and no other) which message the toast was about.
  */
 import { Notification, app, type WebContents } from 'electron'
-import { MAX_BODY, ToastGates, badgeCount, cleanText, taggedTitle, validId } from '../core/notify.ts'
+import { MAX_BODY, ToastGates, badgeCount, taggedTitle, toastText, validId } from '../core/notify.ts'
 import type { Context } from './context.ts'
 import { bringForward } from './shelllayout.ts'
 
@@ -40,7 +40,7 @@ export function notify(ctx: Context, server: string, title: string, body: string
   // A muted server shows no toast at all.
   if (registry.isMuted(server) || !Notification.isSupported() || !gates.allow(server, Date.now())) return null
   const generation = slot.generation
-  const toast = new Notification({ title: taggedTitle(title, registry.displayName(slot), registry.length > 1), body: cleanText(body, MAX_BODY), silent: false })
+  const toast = new Notification({ title: taggedTitle(title, registry.displayName(slot), registry.length > 1), body: toastText(body, MAX_BODY), silent: false })
   shown.set(toast, generation)
   toast.on('click', () => {
     shown.delete(toast)

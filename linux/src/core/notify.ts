@@ -28,6 +28,21 @@ export function cleanText(text: string, max: number): string {
   return `${chars.slice(0, Math.max(0, max - 1)).join('')}…`
 }
 
+/**
+ * libnotify renders the body as markup (`<a href>`, `<b>`, `&amp;`) on the
+ * daemons that support it, and Electron passes the text through unescaped. The
+ * three markup characters become look-alikes, one for one, so the text keeps
+ * its length and reads the same but can never form a tag or an entity.
+ */
+export function neutraliseMarkup(text: string): string {
+  return text.replace(/&/g, '\uFF06').replace(/</g, '\u2039').replace(/>/g, '\u203A')
+}
+
+/** Server-controlled toast text for the Linux notification service: cleaned, bounded and free of markup. */
+export function toastText(text: string, max: number): string {
+  return neutraliseMarkup(cleanText(text, max))
+}
+
 export function validId(id: string): boolean {
   return id.length > 0 && id.length <= MAX_ID && /^[A-Za-z0-9-]+$/.test(id)
 }
@@ -52,8 +67,8 @@ export const MAX_SERVER_NAME = 60
 
 /** The title with the name of the server behind it, once there is more than one: a toast says which server it is from. */
 export function taggedTitle(title: string, name: string, several: boolean): string {
-  const clean = cleanText(title, MAX_TITLE)
-  return several ? `${clean} \u00b7 ${cleanText(name, MAX_SERVER_NAME)}` : clean
+  const clean = toastText(title, MAX_TITLE)
+  return several ? `${clean} \u00b7 ${toastText(name, MAX_SERVER_NAME)}` : clean
 }
 
 /** One gate per server: a server that floods does not hold up the others. */

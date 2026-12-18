@@ -9,6 +9,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
 import { Notification, app, dialog, shell, type DownloadItem } from 'electron'
+import { neutraliseMarkup } from '../core/notify.ts'
 import { type DownloadRequest, saveDownload } from '../core/download.ts'
 import { SENTENCES } from '../core/downloadtext.ts'
 import { inFolder } from '../core/downloadname.ts'
@@ -48,7 +49,7 @@ async function problem(message: string): Promise<void> {
 function saved(path: string): void {
   if (testFolder() !== null) return
   shell.showItemInFolder(path)
-  if (Notification.isSupported()) new Notification({ title: TITLE, body: `Saved ${basename(path)} in ${dirname(path)}`, silent: true }).show()
+  if (Notification.isSupported()) new Notification({ title: TITLE, body: neutraliseMarkup(`Saved ${basename(path)} in ${dirname(path)}`), silent: true }).show()
 }
 
 /** Where the file goes: the person's choice in the save dialog (theirs, not limited), or null for none. */

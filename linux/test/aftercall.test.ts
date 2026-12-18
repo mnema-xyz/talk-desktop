@@ -37,13 +37,13 @@ test('the wait ends after a few quiet polls or at once when forced', async () =>
 })
 
 const signer = minisignKey(3)
-const PKG = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.from('appimage payload')])
+const PKG = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0x3e, 0]), Buffer.from('appimage payload')])
 
 async function inTalk(): Promise<{ updater: SelfUpdater, talking: { on: boolean }, installed: string[], restarts: { n: number } }> {
   const server = await serve((r, res) => {
     if (r.url === '/latest.json') {
       const host = `http://127.0.0.1:${r.headers.host?.split(':')[1]}`
-      const body = JSON.stringify({ version: '0.2.0', notes: 'n', pub_date: 'x', platforms: { 'linux-x86_64': { signature: minisignSignature(signer, PKG, '0.2.0'), url: `${host}/pkg` } } })
+      const body = JSON.stringify({ version: '0.2.0', notes: 'n', pub_date: 'x', platforms: { 'linux-x86_64': { signature: minisignSignature(signer, PKG, '0.2.0', { comment: 'timestamp:1\tfile:Mnema-Desktop_0.2.0_x86_64.AppImage\tversion:0.2.0' }), url: `${host}/pkg` } } })
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(body)
       return

@@ -192,6 +192,41 @@ test('a cap that withdraws the running bundle ends the session', async () => {
   assert.equal(t.view(), undefined)
 })
 
+test('a newer bundle that raises the security floor ends a running session on a bundle below it', async () => {
+  const server = await health({ status: 'ok', version: '0.9.0', web_client_api: 1 })
+  const { signText } = await import('./helpers/fixtures.ts')
+  const text = JSON.stringify({ schema: 1, serial: 1, issued_at: '2026-10-17T10:00:00Z', expires_at: '2027-01-15T10:00:00Z', bundle_keys: [testKey(7).hex], revoked_bundle_keys: [], updater_keys: [], revoked_updater_keys: [] })
+  const t = new Trusted(null, bundle(spec('0.9.0')), deps({
+    pinned: () => keysFor(7),
+    root: testKey(9).hex,
+    discover: async () => ({ version: [0, 9, 0], webClientApi: 1 }),
+    fetchTrust: () => Promise.resolve({ doc: Buffer.from(text), sig: Buffer.from(signText(testKey(9), text)) }),
+    installNewer: (store, keys) => Promise.resolve(store.install(bundle(spec('0.9.5', { floor: '0.9.5' })), keys())),
+  }))
+  const session = await run(t, server.origin.href)
+  assert.equal(t.session(session.id), session)
+  // The fixed bundle arrives with the floor at its own version: the running one is below it.
+  assert.equal(await t.refresh(false), true, 'pages must move')
+  assert.equal(t.session(session.id), null, 'the session on the below-floor bundle is ended')
+  assert.deepEqual(t.registry.slot(session.id)?.phase, { kind: 'refused', why: WITHDRAWN })
+})
+
+test('a bundle installed without a floor leaves a running session alone', async () => {
+  const server = await health({ status: 'ok', version: '0.9.0', web_client_api: 1 })
+  const { signText } = await import('./helpers/fixtures.ts')
+  const text = JSON.stringify({ schema: 1, serial: 1, issued_at: '2026-10-17T10:00:00Z', expires_at: '2027-01-15T10:00:00Z', bundle_keys: [testKey(7).hex], revoked_bundle_keys: [], updater_keys: [], revoked_updater_keys: [] })
+  const t = new Trusted(null, bundle(spec('0.9.0')), deps({
+    pinned: () => keysFor(7),
+    root: testKey(9).hex,
+    discover: async () => ({ version: [0, 9, 0], webClientApi: 1 }),
+    fetchTrust: () => Promise.resolve({ doc: Buffer.from(text), sig: Buffer.from(signText(testKey(9), text)) }),
+    installNewer: (store, keys) => Promise.resolve(store.install(bundle(spec('0.9.5')), keys())),
+  }))
+  const session = await run(t, server.origin.href)
+  await t.refresh(false)
+  assert.equal(t.session(session.id), session)
+})
+
 async function health(body: object): Promise<TestServer> {
   const server = await serve(reply(200, { 'content-type': 'application/json' }, JSON.stringify(body)))
   servers.push(server)

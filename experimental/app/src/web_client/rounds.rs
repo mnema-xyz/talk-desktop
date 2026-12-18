@@ -119,9 +119,13 @@ async fn refresh_once(app: &tauri::AppHandle, first: bool) -> bool {
         None
     };
     drop(last);
+    // A bundle installed on the way (here or by an opened server) may have
+    // raised the security floor above a running session's bundle: that session
+    // ends now, not at the next start.
+    let ended = trusted.end_unheld_sessions();
     // Pages that were showing a withdrawn bundle, or none, move to the newly
     // installed one, or show why there is none.
-    if dropped || (!had_bundle && matches!(installed, Some(Ok(Some(_))))) {
+    if dropped || ended || (!had_bundle && matches!(installed, Some(Ok(Some(_))))) {
         crate::web_shell::bundles_changed(app);
     }
     reached

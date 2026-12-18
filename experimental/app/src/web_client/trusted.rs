@@ -148,9 +148,19 @@ impl Trusted {
         store.reconcile(keys);
         store.apply_caps(caps);
         let dropped = store.held().len() < before;
+        let ended = self.end_unheld(store);
+        dropped || ended
+    }
+
+    /// Ends every running session whose bundle (key and version) the store no
+    /// longer holds, whatever withdrew it: a revoked key, a cap, or a security
+    /// floor raised by a bundle installed since. Its sockets close and its tab
+    /// says why. Returns whether any session was ended.
+    pub(super) fn end_unheld(&self, store: &Store) -> bool {
         let Ok(mut registry) = self.registry.lock() else {
-            return dropped;
+            return false;
         };
+        let mut ended = false;
         for id in registry.ids() {
             let Some(session) = registry.session(&id) else {
                 continue;
@@ -160,9 +170,21 @@ impl Trusted {
                 if let Some(slot) = registry.slot_mut(&id) {
                     slot.phase = Phase::Refused(WITHDRAWN.into());
                 }
+                ended = true;
             }
         }
-        dropped
+        ended
+    }
+
+    /// `end_unheld` under the store lock, for after an install: the floor of a
+    /// newly installed bundle shelves the older ones, and their sessions stop
+    /// instead of serving the shelved (possibly vulnerable) bundle until the
+    /// next start.
+    pub(crate) fn end_unheld_sessions(&self) -> bool {
+        match self.store.lock() {
+            Ok(store) => self.end_unheld(&store),
+            Err(_) => false,
+        }
     }
 
     /// Ends a session that was registered on a bundle withdrawn in the

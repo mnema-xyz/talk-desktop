@@ -49,6 +49,35 @@ fn a_cap_that_withdraws_the_running_bundle_ends_the_session() {
 }
 
 #[test]
+fn a_bundle_that_raises_the_security_floor_ends_a_session_on_a_bundle_below_it() {
+    use crate::web_bundle::fixture::{Spec, bundle, trusted as keys};
+    let trusted = Trusted::new(None, None);
+    *trusted.keys.lock().unwrap() = keys(7);
+    let (id, _session) = {
+        let mut store = trusted.store.lock().unwrap();
+        *store = Store::load(None, Some(&bundle(&Spec::new("0.9.0"))), &keys(7));
+        run_server(&trusted, "community.example", held_of("0.9.0", 7))
+    };
+    // A bundle without a floor leaves the running one alone.
+    let plain = bundle(&Spec::new("0.9.5"));
+    crate::web_bundle::install_current(&trusted.store, &trusted.keys, &plain).unwrap();
+    assert!(!trusted.end_unheld_sessions());
+    assert!(trusted.session(&id).is_some());
+    // The fixed bundle names itself as the floor: the running one is shelved
+    // and its session stops now, not at the next start.
+    let mut fixed = Spec::new("0.9.6");
+    fixed.floor = "0.9.6";
+    crate::web_bundle::install_current(&trusted.store, &trusted.keys, &bundle(&fixed)).unwrap();
+    assert!(trusted.end_unheld_sessions());
+    assert!(trusted.session(&id).is_none());
+    let registry = trusted.registry.lock().unwrap();
+    let Phase::Refused(why) = &registry.slot(&id).unwrap().phase else {
+        panic!("the server's tab must say why it stopped")
+    };
+    assert_eq!(why, WITHDRAWN);
+}
+
+#[test]
 fn a_round_that_did_not_look_for_a_bundle_is_not_a_completed_check() {
     assert!(
         !looked(None),

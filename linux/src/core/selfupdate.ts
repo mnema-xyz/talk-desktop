@@ -221,7 +221,7 @@ export class SelfUpdater {
       return this.failed(classify(error))
     }
     // The signature decides, whatever the download said.
-    if (verifyPackage(bytes, update.signature, update.key, update.version) !== null) return this.failed('verify')
+    if (verifyPackage(bytes, update.signature, update.key, update.version, this.env.platform) !== null) return this.failed('verify')
     return bytes
   }
 
@@ -269,7 +269,7 @@ export class SelfUpdater {
     try {
       const bytes = readFileSync(path)
       const chosen = chooseUpdaterKey(this.env.pubkey, this.env.statement(), update.signature)
-      return chosen.ok && verifyPackage(bytes, update.signature, chosen.key, update.version) === null ? bytes : null
+      return chosen.ok && verifyPackage(bytes, update.signature, chosen.key, update.version, this.env.platform) === null ? bytes : null
     } catch {
       return null
     }
@@ -337,7 +337,7 @@ export class SelfUpdater {
     let bytes: Buffer | null
     try { bytes = path ? readFileSync(path) : null } catch { bytes = null }
     const verified = bytes !== null && offerable(this.env.current, update.version) !== null
-      && verifyPackage(bytes, update.signature, update.key, update.version) === null
+      && verifyPackage(bytes, update.signature, update.key, update.version, this.env.platform) === null
     if (!verified || !bytes) {
       this.discardPending()
       return null

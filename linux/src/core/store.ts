@@ -106,6 +106,16 @@ export class Store {
 
   held(): readonly Held[] { return this.heldBundles }
 
+  /**
+   * Whether a running session may keep serving this very bundle (key and
+   * version): it is still held, that is not shelved by the security floor and
+   * not withdrawn. The high-water mark only gates new selections: it rises with
+   * every routine update, which must not end the sessions of the previous one.
+   */
+  serves(running: Held): boolean {
+    return this.heldBundles.some((h) => h.bundle.keyId === running.bundle.keyId && compareVersions(h.bundle.version, running.bundle.version) === 0)
+  }
+
   checkDue(now: number): boolean {
     return Math.max(0, now - this.lastCheck) >= CHECK_INTERVAL_SECS
   }

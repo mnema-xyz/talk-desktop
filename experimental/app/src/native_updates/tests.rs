@@ -180,7 +180,24 @@ impl Keys {
 
     /// The signature the Tauri CLI would write, as the `.sig` file text in base64.
     fn sign(&self, bytes: &[u8], signed_version: &str) -> String {
-        let comment = format!("timestamp:1\tfile:Test.exe\tversion:{signed_version}");
+        // The name the release pipeline gives this machine's installer.
+        let file = if cfg!(windows) {
+            "Mnema-Desktop_v1_x64-setup.exe"
+        } else if cfg!(target_os = "macos") {
+            "Mnema Desktop.app.tar.gz"
+        } else {
+            "Test.bin"
+        };
+        self.sign_as(bytes, signed_version, file)
+    }
+
+    /// The signature of the portable ZIP.
+    fn sign_zip(&self, bytes: &[u8], signed_version: &str) -> String {
+        self.sign_as(bytes, signed_version, "Mnema-Desktop_portable.zip")
+    }
+
+    fn sign_as(&self, bytes: &[u8], signed_version: &str, file: &str) -> String {
+        let comment = format!("timestamp:1\tfile:{file}\tversion:{signed_version}");
         let sig = minisign::sign(
             Some(&self.public),
             &self.secret,
@@ -228,6 +245,111 @@ fn a_package_verifies_only_with_the_right_key_bytes_and_signed_version() {
     );
 }
 
+#[test]
+fn a_package_signed_for_another_kind_or_architecture_is_not_this_machines_installer() {
+    let fits = installer_file_fits;
+    // (file, portable, windows, macos, arm)
+    assert!(fits(
+        "Mnema-Desktop_v1_x64-setup.exe",
+        false,
+        true,
+        false,
+        false
+    ));
+    assert!(!fits(
+        "Mnema-Desktop_v1_x64-portable.zip",
+        false,
+        true,
+        false,
+        false
+    ));
+    assert!(fits(
+        "Mnema-Desktop_v1_x64-portable.zip",
+        true,
+        true,
+        false,
+        false
+    ));
+    assert!(!fits(
+        "Mnema-Desktop_v1_x64-setup.exe",
+        true,
+        true,
+        false,
+        false
+    ));
+    assert!(!fits(
+        "Mnema-Desktop_v1_arm64-setup.exe",
+        false,
+        true,
+        false,
+        false
+    ));
+    assert!(!fits(
+        "Mnema-Desktop_v1_x64-setup.exe",
+        false,
+        true,
+        false,
+        true
+    ));
+    assert!(fits("Mnema Desktop.app.tar.gz", false, false, true, true));
+    assert!(!fits("Mnema-Desktop_x64.dmg", false, false, true, true));
+    assert!(!fits(
+        "Mnema-Desktop_1.0.0_x86_64.AppImage",
+        false,
+        true,
+        false,
+        false
+    ));
+    // A longer word that merely contains a token is not that architecture.
+    assert!(fits(
+        "Mnema-Desktop_v1_x640-setup.exe",
+        false,
+        true,
+        false,
+        false
+    ));
+}
+
+#[test]
+fn a_signature_made_for_the_portable_zip_does_not_verify_as_the_installer() {
+    let k = keys();
+    let bytes = b"zip bytes".as_slice();
+    let zip = |name: &str| {
+        let comment = format!("timestamp:1\tfile:{name}\tversion:0.2.0");
+        b64(
+            minisign::sign(Some(&k.public), &k.secret, bytes, Some(&comment), None)
+                .unwrap()
+                .to_string(),
+        )
+    };
+    let sig = zip("Mnema-Desktop_v0.2.0_portable.zip");
+    // The plain package check passes: the signature is valid and the version right.
+    assert_eq!(verify_package(bytes, &sig, &k.pubkey(), "0.2.0"), Ok(()));
+    if cfg!(windows) || cfg!(target_os = "macos") {
+        assert_eq!(
+            verify_installer(bytes, &sig, &k.pubkey(), "0.2.0", false),
+            Err(VerifyError::Target)
+        );
+    }
+    assert_eq!(
+        verify_installer(bytes, &sig, &k.pubkey(), "0.2.0", true),
+        Ok(())
+    );
+    // A signature without a file name is not held to it.
+    let bare = minisign::sign(
+        Some(&k.public),
+        &k.secret,
+        bytes,
+        Some("timestamp:1\tversion:0.2.0"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        verify_installer(bytes, &b64(bare.to_string()), &k.pubkey(), "0.2.0", false),
+        Ok(())
+    );
+}
+
 // ---------------------------------------------------- local release server
 
 struct Release<'a> {
@@ -254,7 +376,7 @@ fn publish(release: &Release) -> u16 {
     let mut routes = HashMap::new();
     if let Some(zip) = &release.portable {
         platforms[PORTABLE_TARGET] = serde_json::json!({
-            "signature": release.signer.sign(zip, release.signed_version),
+            "signature": release.signer.sign_zip(zip, release.signed_version),
             "url": format!("http://127.0.0.1:{port}/portable.zip"),
         });
         routes.insert("/portable.zip".to_owned(), zip.clone());

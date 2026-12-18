@@ -26,13 +26,15 @@ const PKEXEC_DECLINED = [126, 127]
 export const HASH_MISMATCH = 87
 export const NOT_REGULAR = 88
 export const WRONG_SIZE = 89
+/** The verified copy is built for another architecture than this machine (the signature does not say which machine a package is for). */
+export const WRONG_ARCH = 90
 
 /**
  * Runs as root. $1: the package the client wrote, $2: SHA-256 of the verified
  * bytes, $3: their length. Only a regular, non-symlink file is read, through
  * one descriptor and at most $3 + 1 bytes, into a 0600 file in a 0700
  * root-owned directory; permissions are relaxed (for apt's sandbox user) only
- * after the hash matched. The user account cannot touch the copy at any point.
+ * after the hash matched and the package's architecture is this machine's. The user account cannot touch the copy at any point.
  */
 export const PRIVILEGED_SCRIPT = [
   'set -eu',
@@ -43,6 +45,8 @@ export const PRIVILEGED_SCRIPT = [
   'head -c "$(($3 + 1))" < "$1" > "$dir/pkg.deb"',
   `[ "$(wc -c < "$dir/pkg.deb")" -eq "$3" ] || exit ${WRONG_SIZE}`,
   `printf '%s  %s\\n' "$2" "$dir/pkg.deb" | sha256sum -c --status - || exit ${HASH_MISMATCH}`,
+  'arch=$(dpkg-deb --field "$dir/pkg.deb" Architecture 2>/dev/null) || exit ' + WRONG_ARCH,
+  `{ [ "$arch" = all ] || [ "$arch" = "$(dpkg --print-architecture)" ]; } || exit ${WRONG_ARCH}`,
   'chmod 0755 "$dir"',
   'chmod 0644 "$dir/pkg.deb"',
   'apt-get install -y "$dir/pkg.deb" || dpkg -i "$dir/pkg.deb"',
@@ -107,6 +111,7 @@ export async function installDeb(bytes: Uint8Array, host: DebHost): Promise<DebR
     if (code === 0) return 'installed'
     if (code === null) throw new Error('the package manager did not finish in time or could not be started')
     if (PKEXEC_DECLINED.includes(code)) throw new Error('installation was not authorized')
+    if (code === WRONG_ARCH) throw new Error('the package is built for another architecture; nothing was installed')
     if (code === HASH_MISMATCH || code === WRONG_SIZE || code === NOT_REGULAR) throw new Error('the package changed after it was verified; nothing was installed')
     throw new Error('the package manager refused the package')
   } finally {

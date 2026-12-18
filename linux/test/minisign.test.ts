@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { verifyPackage } from '../src/core/minisign.ts'
+import { fileMatchesPlatform, verifyPackage } from '../src/core/minisign.ts'
 import { minisignKey, minisignSignature } from './helpers/fixtures.ts'
 
 const read = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url))
@@ -38,4 +38,27 @@ test('the package, the key, the trusted comment and the version all have to matc
   // Legacy (not prehashed) signatures are accepted; the key id must match.
   assert.equal(verifyPackage(pkg, minisignSignature(key, pkg, '1.0.0', { prehashed: false }), key.pubkey, '1.0.0'), null)
   assert.equal(verifyPackage(pkg, minisignSignature(key, pkg, '1.0.0', { idBytes: Buffer.alloc(8, 9) }), key.pubkey, '1.0.0'), 'mismatch')
+})
+
+test('the signed file name binds the package to the platform key it was asked for', () => {
+  const key = minisignKey(1)
+  const pkg = Buffer.from('package')
+  const signedAs = (file: string) => minisignSignature(key, pkg, '1.0.0', { comment: `timestamp:1\tfile:${file}\tversion:1.0.0` })
+  const check = (file: string, platform: string | null) => verifyPackage(pkg, signedAs(file), key.pubkey, '1.0.0', platform)
+  assert.equal(check('Mnema-Desktop_1.0.0_x86_64.AppImage', 'linux-x86_64'), null)
+  assert.equal(check('Mnema-Desktop_1.0.0_arm64.AppImage', 'linux-aarch64'), null)
+  assert.equal(check('Mnema-Desktop_1.0.0_amd64.deb', 'linux-x86_64-deb'), null)
+  assert.equal(check('Mnema-Desktop_1.0.0_arm64.deb', 'linux-aarch64-deb'), null)
+  // The same version signed for another architecture or package kind is refused.
+  assert.equal(check('Mnema-Desktop_1.0.0_arm64.AppImage', 'linux-x86_64'), 'target')
+  assert.equal(check('Mnema-Desktop_1.0.0_x86_64.AppImage', 'linux-aarch64'), 'target')
+  assert.equal(check('Mnema-Desktop_1.0.0_amd64.deb', 'linux-x86_64'), 'target')
+  assert.equal(check('Mnema-Desktop_1.0.0_x86_64.AppImage', 'linux-x86_64-deb'), 'target')
+  assert.equal(check('Mnema-Desktop_1.0.0_arm64.deb', 'linux-x86_64-deb'), 'target')
+  assert.equal(check('x', 'linux-x86_64'), 'target')
+  // Without a platform (callers that do not know one) and for a comment without a name, as before.
+  assert.equal(check('Mnema-Desktop_1.0.0_arm64.AppImage', null), null)
+  assert.equal(verifyPackage(pkg, minisignSignature(key, pkg, '1.0.0', { comment: 'timestamp:1\tversion:1.0.0' }), key.pubkey, '1.0.0', 'linux-x86_64'), null)
+  assert.equal(fileMatchesPlatform('a_x64.AppImage', 'linux-x86_64'), true)
+  assert.equal(fileMatchesPlatform('a_x64.AppImage', 'windows-x86_64'), true, 'other platforms are not judged here')
 })

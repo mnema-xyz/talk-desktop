@@ -2,7 +2,7 @@
 //! was kept for the next start.
 use super::START_TIMEOUT;
 use super::check::{check, classify, fetch};
-use super::logic::{disabled, offerable, over_cap, verify_package};
+use super::logic::{disabled, offerable, over_cap, verify_installer};
 use super::now::{apply_now, wait_for_call_end};
 use super::state::{Failure, Mode, NativeUpdates, Pending, Phase, Source};
 use super::window::open_window;
@@ -61,13 +61,26 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, mode: Mode) {
     if !installs_allowed(app) {
         return fail(&state, Failure::Untrusted);
     }
-    if crate::web_trust::updater_key(&state.source.pubkey, &update.signature).is_err() {
+    let Ok(key) = crate::web_trust::updater_key(&state.source.pubkey, &update.signature) else {
         return fail(&state, Failure::Verify);
-    }
+    };
     let bytes = match fetch_installer(app, &state, &update).await {
         Ok(bytes) => bytes,
         Err(failure) => return fail(&state, failure),
     };
+    // The plugin checked the signature; whether it was made for this machine's
+    // installer (not the portable ZIP, not the other architecture) is checked here.
+    if verify_installer(
+        &bytes,
+        &update.signature,
+        &key,
+        &update.version,
+        state.source.portable,
+    )
+    .is_err()
+    {
+        return fail(&state, Failure::Verify);
+    }
     match mode {
         Mode::Later => keep_for_next_start(&state, &update, &bytes),
         Mode::AfterCall => wait_for_call_end(app, &update, bytes).await,
@@ -158,9 +171,15 @@ pub(super) fn held_installer(state: &NativeUpdates, update: &Update) -> Option<V
     }
     let bytes = std::fs::read(state.pending_path()?).ok()?;
     let key = crate::web_trust::updater_key(&state.source.pubkey, &update.signature).ok()?;
-    verify_package(&bytes, &update.signature, &key, &update.version)
-        .is_ok()
-        .then_some(bytes)
+    verify_installer(
+        &bytes,
+        &update.signature,
+        &key,
+        &update.version,
+        state.source.portable,
+    )
+    .is_ok()
+    .then_some(bytes)
 }
 
 pub(super) fn fail(state: &NativeUpdates, failure: Failure) {
@@ -221,9 +240,9 @@ pub async fn prepare_pending<R: Runtime>(app: &AppHandle<R>) -> Option<(Update, 
     let key = crate::web_trust::updater_key(&source.pubkey, &update.signature).ok();
     let verified = bytes.as_deref().is_some_and(|b| {
         offerable(&current, &update.version).is_some()
-            && key
-                .as_deref()
-                .is_some_and(|k| verify_package(b, &update.signature, k, &update.version).is_ok())
+            && key.as_deref().is_some_and(|k| {
+                verify_installer(b, &update.signature, k, &update.version, false).is_ok()
+            })
     });
     if !verified {
         discard_pending(&state);

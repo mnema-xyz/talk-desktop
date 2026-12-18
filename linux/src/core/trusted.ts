@@ -15,7 +15,6 @@ import { Registry, type Session, emptyStored, idFor, loadStored, saveStored } fr
 import { Limits } from './proxy.ts'
 import { PINNED_BUNDLE_KEYS, ROOT_PUB } from './pinned.ts'
 import { Sockets } from './sockets.ts'
-import { compareVersions } from './version.ts'
 import { type Held, type ServerInfo, Store, refusalText } from './store.ts'
 import { type Floor, RELEASE_FLOOR, TrustError, TrustState, type Statement, rootKey, statementCaps } from './trust.ts'
 import { checkAndInstall as installNewer, fetchTrust as fetchStatement, updatesDisabled } from './updates.ts'
@@ -133,17 +132,29 @@ export class Trusted {
     this.store.reconcile(this.keys)
     this.store.applyCaps(caps)
     const dropped = this.store.held().length < before
-    // A bundle withdrawn by a revoked key or a cap stops running, whatever withdrew it: that server's sockets close and its tab says why.
+    this.endUnheldSessions()
+    return dropped
+  }
+
+  /**
+   * Ends every running session whose bundle (key and version) is no longer
+   * held, whatever withdrew it: a revoked key, a cap, or a security floor
+   * raised by a newer bundle. Its sockets close and its tab
+   * says why. Returns whether any session was ended.
+   */
+  endUnheldSessions(): boolean {
+    let ended = false
     for (const id of this.registry.ids()) {
       const session = this.registry.session(id)
       const slot = this.registry.slot(id)
       if (!session || !slot) continue
-      if (!this.store.held().some((h) => h.bundle.keyId === session.held.bundle.keyId && compareVersions(h.bundle.version, session.held.bundle.version) === 0)) {
+      if (!this.store.serves(session.held)) {
         session.sockets.closeAll()
         slot.phase = { kind: 'refused', why: WITHDRAWN }
+        ended = true
       }
     }
-    return dropped
+    return ended
   }
 
   /** Applies one fetched pair; the refusal, if any, is returned and not logged. */
@@ -210,6 +221,8 @@ export class Trusted {
     const hadBundle = this.store.newest() !== undefined
     const due = this.store.checkDue(this.deps.now())
     let installed: unknown = null
+    // A bundle installed on the way (choose) may have raised the floor under a running session since the last round.
+    let ended = this.endUnheldSessions()
     if (!updatesDisabled() && (!hadBundle || dropped || due || !first)) {
       // A round that could not look (no fresh statement, no network) does not use up the interval.
       this.reached = false
@@ -217,6 +230,8 @@ export class Trusted {
       if (this.fresh()) {
         try {
           installed = await this.deps.installNewer(this.store, () => this.keys)
+          // A newer bundle may have raised the security floor: a session still on a bundle below it stops running now, not at the next start.
+          ended = this.endUnheldSessions() || ended
           // A skipped or failed round did not look: look again next start.
           this.store.markChecked(this.deps.now())
           this.reached = true
@@ -230,7 +245,7 @@ export class Trusted {
         }
       }
     }
-    return dropped || (!hadBundle && installed !== null && installed !== undefined)
+    return dropped || ended || (!hadBundle && installed !== null && installed !== undefined)
   }
 
   /** The running session of a server. */

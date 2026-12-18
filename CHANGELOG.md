@@ -15,6 +15,13 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
   and architecture, an AppImage must be an ELF for this machine's
   architecture, and a .deb must be built for this system's architecture.
 
+## 1.4.4
+
+### Security hardening
+
+- On Linux, markup in desktop notification text is neutralised before it
+  reaches libnotify, so a message cannot style or link its own notification.
+
 ## 1.4.3
 
 ### Security hardening

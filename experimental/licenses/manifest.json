@@ -1,7 +1,7 @@
 {
   "schema": "mnema-desktop-license-bundle-v1",
   "scope": "Conservative locked Rust graph and production npm closure; not a claim that all packages are linked.",
-  "cargo_lock_sha256": "37e0158e882bb41bbe86d26c75e1e1b69b828d30532f08773b1113aa3e92130d",
+  "cargo_lock_sha256": "d783e3a53e70090cd5d019d02616457fca0b781da48384809b5e57ceabe98361",
   "npm_lock_sha256": "53b69e25b8790f35b9819f2d83232a2eb47f438e76bcfd88be813a8d2f67d935",
   "supplemental": {
     "rust_standard_library": {

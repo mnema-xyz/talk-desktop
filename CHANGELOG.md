@@ -5,6 +5,8 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 
 ## Unreleased
 
+## 1.4.5
+
 ### Security hardening
 
 - A newer web bundle that raises the security floor now ends the running

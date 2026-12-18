@@ -3,6 +3,18 @@
 What changed for the people who use the desktop client. Releases up to 1.3.5
 are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/releases).
 
+## Unreleased
+
+### Security hardening
+
+- A newer web bundle that raises the security floor now ends the running
+  sessions that are still on a bundle below it, instead of letting them keep
+  serving it until the client restarts.
+- A signed update package is only installed when it was signed for this
+  machine: the file name in the signature must be this platform's package kind
+  and architecture, an AppImage must be an ELF for this machine's
+  architecture, and a .deb must be built for this system's architecture.
+
 ## 1.4.4
 
 ### Security hardening

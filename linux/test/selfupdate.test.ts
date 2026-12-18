@@ -7,6 +7,10 @@ import { CHECK_INTERVAL_SECS } from '../src/core/store.ts'
 import { SelfUpdater, type Snapshot, type UpdaterEnv, checkDue, downloadUrlOk, isSkipped, menuView, offerable, parseFeed, platformKey, replaceAppImage, trimNotes } from '../src/core/selfupdate.ts'
 import type { Statement } from '../src/core/trust.ts'
 import { minisignKey, minisignSignature } from './helpers/fixtures.ts'
+
+/** A signature the way the release pipeline makes it: the trusted comment names the signed file, as the Tauri signer records it. */
+const signed = (signer: ReturnType<typeof minisignKey>, content: Uint8Array, version: string, file = `Mnema-Desktop_${version}_x86_64.AppImage`) =>
+  minisignSignature(signer, content, version, { comment: `timestamp:1\tfile:${file}\tversion:${version}` })
 import { serve, type TestServer } from './helpers/server.ts'
 
 const servers: TestServer[] = []
@@ -31,7 +35,7 @@ async function feed(release: () => Release | null): Promise<TestServer> {
         version: current.version,
         notes: current.notes ?? 'Fixes.',
         pub_date: '2026-01-01T00:00:00Z',
-        platforms: { [current.platform ?? PLATFORM]: { signature: current.signature ?? minisignSignature(signer, current.package, current.version), url: `${host}/pkg` } },
+        platforms: { [current.platform ?? PLATFORM]: { signature: current.signature ?? signed(signer, current.package, current.version, (current.platform ?? PLATFORM).endsWith('-deb') ? `Mnema-Desktop_${current.version}_amd64.deb` : undefined), url: `${host}/pkg` } },
       })
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)) })
       res.end(body)
@@ -84,7 +88,9 @@ function dir(): string {
   return d
 }
 
-const PKG = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.from('appimage payload')])
+/** A 64-bit little-endian ELF header for x86-64 (e_machine 0x3e), then a payload. */
+const elf = (machine: number) => Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, machine, 0]), Buffer.from('appimage payload')])
+const PKG = elf(0x3e)
 
 test('pure rules: versions, skips, intervals, urls, platforms and notes', () => {
   assert.deepEqual(offerable('0.1.0', '0.1.1'), [0, 1, 1])
@@ -227,9 +233,11 @@ test('a kept package does not persist the signature it was verified with', async
 test('a package whose signature does not verify is never installed', async () => {
   const other = minisignKey(4)
   for (const release of [
-    { version: '0.2.0', package: PKG, signature: minisignSignature(other, PKG, '0.2.0') }, // another key
-    { version: '0.2.0', package: PKG, signature: minisignSignature(signer, Buffer.from('different'), '0.2.0') }, // another package
-    { version: '0.2.0', package: PKG, signature: minisignSignature(signer, PKG, '0.1.5') }, // an old signed version under a new number
+    { version: '0.2.0', package: PKG, signature: signed(other, PKG, '0.2.0') }, // another key
+    { version: '0.2.0', package: PKG, signature: signed(signer, Buffer.from('different'), '0.2.0') }, // another package
+    { version: '0.2.0', package: PKG, signature: signed(signer, PKG, '0.1.5') }, // an old signed version under a new number
+    { version: '0.2.0', package: PKG, signature: signed(signer, PKG, '0.2.0', 'Mnema-Desktop_0.2.0_arm64.AppImage') }, // a package signed for another architecture
+    { version: '0.2.0', package: PKG, signature: signed(signer, PKG, '0.2.0', 'Mnema-Desktop_0.2.0_amd64.deb') }, // a package signed for another kind
     { version: '0.2.0', package: PKG, signature: 'bm9wZQ==' },
   ] satisfies Release[]) {
     const server = await feed(() => release)
@@ -254,7 +262,7 @@ test('a revoked updater key, a missing fresh statement and a key the statement d
   await unlisted.updater.check(true)
   assert.equal(unlisted.updater.snapshot().error, 'verify')
   // A replacement key listed by the statement is used.
-  const rotatedServer = await feed(() => ({ version: '0.2.0', package: PKG, signature: minisignSignature(minisignKey(4), PKG, '0.2.0') }))
+  const rotatedServer = await feed(() => ({ version: '0.2.0', package: PKG, signature: signed(minisignKey(4), PKG, '0.2.0') }))
   const rotated = harness(rotatedServer, null, { statement: () => statement([signer.idHex], [minisignKey(4).pubkey]) })
   await rotated.updater.check(false)
   await rotated.updater.install('now')
@@ -383,12 +391,28 @@ test('the AppImage is replaced atomically and only by an executable', () => {
   const d = dir()
   const target = join(d, 'Mnema.AppImage')
   writeFileSync(target, 'old', { mode: 0o755 })
-  assert.throws(() => replaceAppImage(target, Buffer.from('#!/bin/sh')), /not an executable/)
-  assert.throws(() => replaceAppImage(join(d, 'missing.AppImage'), PKG), /not where it was started from/)
-  replaceAppImage(target, PKG)
+  assert.throws(() => replaceAppImage(target, Buffer.from('#!/bin/sh'), 'x64'), /not an executable/)
+  assert.throws(() => replaceAppImage(join(d, 'missing.AppImage'), PKG, 'x64'), /not where it was started from/)
+  replaceAppImage(target, PKG, 'x64')
   assert.deepEqual(readFileSync(target), PKG)
   assert.equal(statSync(target).mode & 0o777, 0o755)
   assert.equal(existsSync(`${target}.new`), false)
+})
+
+test('an AppImage built for another architecture is never moved over the installed one', () => {
+  const d = dir()
+  const target = join(d, 'Mnema.AppImage')
+  writeFileSync(target, 'old', { mode: 0o755 })
+  const arm = elf(0xb7)
+  assert.throws(() => replaceAppImage(target, arm, 'x64'), /not an executable for this machine/)
+  assert.throws(() => replaceAppImage(target, PKG, 'arm64'), /not an executable for this machine/)
+  assert.throws(() => replaceAppImage(target, PKG, 'ia32'), /not an executable for this machine/)
+  // 32-bit and big-endian headers are not ours either.
+  assert.throws(() => replaceAppImage(target, Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0x3e, 0])]), 'x64'), /not an executable/)
+  assert.equal(readFileSync(target, 'utf8'), 'old', 'the installed program is untouched')
+  assert.equal(existsSync(`${target}.new`), false)
+  replaceAppImage(target, arm, 'arm64')
+  assert.deepEqual(readFileSync(target), arm)
 })
 
 const DEB = Buffer.concat([Buffer.from('!<arch>\n'), Buffer.from('deb payload')])
@@ -404,7 +428,7 @@ test('the .deb install reads only its own feed entry, verifies it and refuses a 
   await h.updater.install('now')
   assert.deepEqual(h.installed[0]?.bytes, DEB)
   // Tampered package and an old signed version under a new number: never installed.
-  for (const signature of [minisignSignature(signer, Buffer.from('other'), '0.2.0'), minisignSignature(signer, DEB, '0.1.5')]) {
+  for (const signature of [signed(signer, Buffer.from('other'), '0.2.0'), signed(signer, DEB, '0.1.5', 'Mnema-Desktop_0.1.5_amd64.deb')]) {
     const bad = harness(await feed(() => ({ version: '0.2.0', package: DEB, platform: key, signature })), null, { platform: key })
     await bad.updater.check(false)
     await bad.updater.install('now')

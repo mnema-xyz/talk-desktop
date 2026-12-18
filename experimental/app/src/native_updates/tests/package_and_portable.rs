@@ -209,7 +209,7 @@ fn a_tampered_portable_zip_is_refused_and_nothing_changes() {
     let feed = serde_json::json!({
         "version": "0.2.0",
         "platforms": { PORTABLE_TARGET: {
-            "signature": keys.sign(&portable_zip(b"new program"), "0.2.0"),
+            "signature": keys.sign_zip(&portable_zip(b"new program"), "0.2.0"),
             "url": format!("http://127.0.0.1:{port}/portable.zip"),
         }}
     });

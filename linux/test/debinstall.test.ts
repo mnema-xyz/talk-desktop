@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, s
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { type Command, type DebHost, HASH_MISMATCH, NOT_REGULAR, PRIVILEGED_SCRIPT, WRONG_SIZE, installCommand, installDeb, isDebInstall } from '../src/core/debinstall.ts'
+import { type Command, type DebHost, HASH_MISMATCH, NOT_REGULAR, PRIVILEGED_SCRIPT, WRONG_ARCH, WRONG_SIZE, installCommand, installDeb, isDebInstall } from '../src/core/debinstall.ts'
 
 const DEB = Buffer.concat([Buffer.from('!<arch>\n'), Buffer.from('payload')])
 const always = () => true
@@ -64,12 +64,15 @@ test('failed authentication and a command that never finished are told apart fro
 })
 
 // Runs the real script as the current user, with stand-ins for the package tools.
-function runScript(path: string, sha256: string, length: number) {
+function runScript(path: string, sha256: string, length: number, packageArch = 'amd64') {
   const bin = mkdtempSync(join(tmpdir(), 'mnema-bin-'))
   const log = join(bin, 'log')
-  for (const tool of ['apt-get', 'dpkg']) {
+  for (const tool of ['apt-get']) {
     writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $* $(cat "$3" 2>/dev/null | head -c 64)" >> "${log}"\n[ "${tool}" = dpkg ] || exit 100\n`, { mode: 0o755 })
   }
+  writeFileSync(join(bin, 'dpkg-deb'), `#!/bin/sh\necho "${packageArch}"\n`, { mode: 0o755 })
+  // dpkg answers --print-architecture before anything is logged.
+  writeFileSync(join(bin, 'dpkg'), `#!/bin/sh\n[ "$1" = --print-architecture ] && { echo amd64; exit 0; }\necho "dpkg $* $(cat "$3" 2>/dev/null | head -c 64)" >> "${log}"\n`, { mode: 0o755 })
   const r = spawnSync('/bin/sh', ['-c', PRIVILEGED_SCRIPT, 'mnema-install', path, sha256, String(length)], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
   const calls = existsSync(log) ? readFileSync(log, 'utf8') : ''
   rmSync(bin, { recursive: true, force: true })
@@ -110,6 +113,25 @@ test('the script installs only a copy that matches the hash, and refuses a swapp
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('the script refuses a package built for another architecture before anything is installed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mnema-script-'))
+  const path = join(dir, 'p.deb')
+  try {
+    writeFileSync(path, DEB)
+    const sha = createHash('sha256').update(DEB).digest('hex')
+    const wrong = runScript(path, sha, DEB.length, 'arm64')
+    assert.equal(wrong.status, WRONG_ARCH)
+    assert.equal(wrong.calls, '')
+    assert.equal(runScript(path, sha, DEB.length, 'all').status, 0, 'architecture-independent packages install')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the exit status of an architecture mismatch is reported as such', async () => {
+  await assert.rejects(installDeb(DEB, host([WRONG_ARCH]).h), /another architecture/)
 })
 
 test('no copy of the package is left behind after a refusal or a mismatch', () => {

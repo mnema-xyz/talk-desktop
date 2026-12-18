@@ -121,6 +121,8 @@ pub enum VerifyError {
     Signature,
     Mismatch,
     Version,
+    /// Signed for another kind of package or architecture than this machine's installer.
+    Target,
 }
 
 /// Minisign verification of a package, the same rule the plugin applies to a
@@ -155,6 +157,85 @@ pub fn verify_package(
     (Version::parse(version) == Some(signed))
         .then_some(())
         .ok_or(VerifyError::Version)
+}
+
+/// Whether the file name the signer recorded in the signed trusted comment is
+/// the installer of this machine: not the portable ZIP, an AppImage or a
+/// package of another system, and not named for the other architecture. A
+/// signature is valid for exactly the bytes it covers, and the feed (which only
+/// names a signature and a URL) is not authenticated, so what the signature
+/// says it was made for is checked here. Pure so every combination is tested.
+pub fn installer_file_fits(
+    file: &str,
+    portable: bool,
+    windows: bool,
+    macos: bool,
+    arm: bool,
+) -> bool {
+    let f = file.to_ascii_lowercase();
+    let kind = if portable {
+        f.ends_with(".zip")
+    } else if windows {
+        f.ends_with("-setup.exe")
+    } else if macos {
+        f.ends_with(".app.tar.gz")
+    } else {
+        true
+    };
+    let other: &[&str] = if arm {
+        &["x86_64", "x64", "amd64"]
+    } else {
+        &["aarch64", "arm64"]
+    };
+    // A token is delimited by anything that is not a letter or digit.
+    let named = |token: &&str| {
+        f.match_indices(token).any(|(at, _)| {
+            let before = f[..at].chars().next_back();
+            let after = f[at + token.len()..].chars().next();
+            !before.is_some_and(|c| c.is_ascii_alphanumeric())
+                && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+        })
+    };
+    kind && !other.iter().any(named)
+}
+
+/// `verify_package`, and then the signed file name must be this machine's
+/// installer (`installer_file_fits`). A comment without a file name, as in the
+/// first signature format, is not held to it.
+pub fn verify_installer(
+    bytes: &[u8],
+    signature: &str,
+    pubkey: &str,
+    version: &str,
+    portable: bool,
+) -> Result<(), VerifyError> {
+    verify_package(bytes, signature, pubkey, version)?;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let sig = b64
+        .decode(signature.trim())
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+        .and_then(|t| minisign_verify::Signature::decode(&t).ok())
+        .ok_or(VerifyError::Signature)?;
+    // The comment is covered by the signature: `verify_package` just checked it.
+    match sig
+        .trusted_comment()
+        .split('\t')
+        .find_map(|field| field.strip_prefix("file:"))
+    {
+        Some(file)
+            if !installer_file_fits(
+                file,
+                portable,
+                cfg!(windows),
+                cfg!(target_os = "macos"),
+                cfg!(target_arch = "aarch64"),
+            ) =>
+        {
+            Err(VerifyError::Target)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Whether an installer download is already beyond what is accepted, by its

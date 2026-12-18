@@ -82,6 +82,8 @@ export class Trusted {
 
   /** Called when a connect that installed a newer bundle ended running sessions (the floor moved): the host moves their pages. */
   onSessionsEnded: (() => void) | null = null
+  /** How many sessions have been ended for want of a held bundle; a connect compares it before and after. */
+  private endedCount = 0
 
   constructor(dataDir: string | null, builtin: Uint8Array | null, deps: TrustedDeps) {
     this.dataDir = dataDir
@@ -154,6 +156,7 @@ export class Trusted {
       if (!this.store.serves(session.held)) {
         session.sockets.closeAll()
         slot.phase = { kind: 'refused', why: WITHDRAWN }
+        this.endedCount += 1
         ended = true
       }
     }
@@ -272,22 +275,33 @@ export class Trusted {
     const first = this.store.select(server)
     if (first.ok) return first.held
     if (first.refusal.kind === 'server_newer') {
+      const endedBefore = this.endedCount
       if (!this.fresh()) await this.trustRound()
       if (this.fresh() && !updatesDisabled()) {
         try {
           await this.deps.installNewer(this.store, () => this.keys)
           // The install may have raised the security floor: a session below it stops now, as in a refresh round, not at the next one.
-          if (this.endUnheldSessions()) this.onSessionsEnded?.()
+          this.endUnheldSessions()
         } catch (error) {
           // The refusal below says what is missing; this says why it is.
           this.deps.log(`could not install a newer bundle: ${errorText(error)}`)
         }
       }
+      // Sessions ended by anything in this call (a revocation in the trust round, a floor raised by the install): pages move now.
+      if (this.endedCount !== endedBefore) this.notifySessionsEnded()
       const again = this.store.select(server)
       if (again.ok) return again.held
       throw new Error(refusalText(again.refusal))
     }
     throw new Error(refusalText(first.refusal))
+  }
+
+  private notifySessionsEnded(): void {
+    try {
+      this.onSessionsEnded?.()
+    } catch (error) {
+      this.deps.log(`could not move pages after sessions ended: ${errorText(error)}`)
+    }
   }
 
   /** The account name in the secret store and the fallback file name of a server's cookies. */

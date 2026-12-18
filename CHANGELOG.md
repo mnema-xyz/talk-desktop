@@ -8,7 +8,9 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 ### Security hardening
 
 - A security floor raised while adding or opening a server now ends running
-  sessions below it at once, not at the next background round.
+  sessions below it at once, not at the next background round. This now holds
+  for the experimental native client too, and for sessions ended by a
+  revocation on the same path.
 
 ## 1.4.5
 

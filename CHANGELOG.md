@@ -5,6 +5,11 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 
 ## Unreleased
 
+### Security hardening
+
+- A security floor raised while adding or opening a server now ends running
+  sessions below it at once, not at the next background round.
+
 ## 1.4.5
 
 ### Security hardening

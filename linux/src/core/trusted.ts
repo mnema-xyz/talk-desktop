@@ -80,6 +80,9 @@ export class Trusted {
   /** Whether the last `refresh` looked where it meant to (false: offline or without a fresh statement, to be repeated soon). */
   reached = true
 
+  /** Called when a connect that installed a newer bundle ended running sessions (the floor moved): the host moves their pages. */
+  onSessionsEnded: (() => void) | null = null
+
   constructor(dataDir: string | null, builtin: Uint8Array | null, deps: TrustedDeps) {
     this.dataDir = dataDir
     this.deps = deps
@@ -273,6 +276,8 @@ export class Trusted {
       if (this.fresh() && !updatesDisabled()) {
         try {
           await this.deps.installNewer(this.store, () => this.keys)
+          // The install may have raised the security floor: a session below it stops now, as in a refresh round, not at the next one.
+          if (this.endUnheldSessions()) this.onSessionsEnded?.()
         } catch (error) {
           // The refusal below says what is missing; this says why it is.
           this.deps.log(`could not install a newer bundle: ${errorText(error)}`)

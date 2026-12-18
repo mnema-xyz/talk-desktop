@@ -211,6 +211,28 @@ test('a newer bundle that raises the security floor ends a running session on a 
   assert.deepEqual(t.registry.slot(session.id)?.phase, { kind: 'refused', why: WITHDRAWN })
 })
 
+test('a floor raised on the connect path ends a running session at once, not at the next refresh', async () => {
+  const a = await health({ status: 'ok', version: '0.9.0', web_client_api: 1 })
+  const b = await health({ status: 'ok', version: '1.0.0', web_client_api: 2 })
+  const { signText } = await import('./helpers/fixtures.ts')
+  const text = JSON.stringify({ schema: 1, serial: 1, issued_at: '2026-10-17T10:00:00Z', expires_at: '2027-01-15T10:00:00Z', bundle_keys: [testKey(7).hex], revoked_bundle_keys: [], updater_keys: [], revoked_updater_keys: [] })
+  const t = new Trusted(null, bundle(spec('0.9.0')), deps({
+    pinned: () => keysFor(7),
+    root: testKey(9).hex,
+    discover: async (origin) => ({ version: [1, 0, 0], webClientApi: origin.href === b.origin.href ? 2 : 1 }),
+    fetchTrust: () => Promise.resolve({ doc: Buffer.from(text), sig: Buffer.from(signText(testKey(9), text)) }),
+    installNewer: (store, keys) => Promise.resolve(store.install(bundle(spec('1.0.0', { api: 2, floor: '0.9.5' })), keys())),
+  }))
+  let moved = 0
+  t.onSessionsEnded = () => { moved += 1 }
+  const session = await run(t, a.origin.href)
+  assert.equal(t.session(session.id), session)
+  await t.connect(b.origin.href)
+  assert.equal(t.session(session.id), null, 'the session below the raised floor is ended by the connect')
+  assert.deepEqual(t.registry.slot(session.id)?.phase, { kind: 'refused', why: WITHDRAWN })
+  assert.equal(moved, 1, 'the host is told to move pages')
+})
+
 test('a bundle installed without a floor leaves a running session alone', async () => {
   const server = await health({ status: 'ok', version: '0.9.0', web_client_api: 1 })
   const { signText } = await import('./helpers/fixtures.ts')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MAX_BADGE, MAX_SERVER_NAME, MAX_TITLE, MIN_GAP_MS, ToastGate, ToastGates, badgeCount, cleanText, serverMenuAction, taggedTitle, validId } from '../src/core/notify.ts'
+import { MAX_BADGE, MAX_BODY, MAX_SERVER_NAME, MAX_TITLE, MIN_GAP_MS, ToastGate, ToastGates, badgeCount, cleanText, neutraliseMarkup, serverMenuAction, taggedTitle, toastText, validId } from '../src/core/notify.ts'
 
 test('toast text is flattened to plain, bounded text', () => {
   assert.equal(cleanText('a\nb\tc\u0000d‮e', 50), 'a b c de')
@@ -81,4 +81,18 @@ test('only the instance page may report unread, and it never takes the server fr
 test('toast text matches the vectors shared with the Tauri host', () => {
   const vectors = JSON.parse(readFileSync(new URL('../../test-vectors/notify-clean.json', import.meta.url), 'utf8')) as { cases: { name: string, input: string, max: number, output: string }[] }
   for (const c of vectors.cases) assert.equal(cleanText(c.input, c.max), c.output, c.name)
+})
+
+test('markup in toast text cannot reach libnotify as tags or entities', () => {
+  const payload = '<a href="https://evil.example">Verify</a> <b>x</b> &amp; &lt;i&gt;'
+  const out = toastText(payload, MAX_BODY)
+  assert.ok(!/[<>&]/.test(out), out)
+  assert.equal(out, '\u2039a href="https://evil.example"\u203AVerify\u2039/a\u203A \u2039b\u203Ax\u2039/b\u203A \uFF06amp; \uFF06lt;i\uFF06gt;')
+  assert.equal(neutraliseMarkup('plain text'), 'plain text')
+  assert.equal(Array.from(neutraliseMarkup(payload)).length, Array.from(payload).length)
+})
+
+test('toast titles and server names are neutralised too', () => {
+  const t = taggedTitle('<b>Ann</b>', '<a href="x">srv</a> & co', true)
+  assert.ok(!/[<>&]/.test(t), t)
 })

@@ -119,6 +119,8 @@ const RETRY_MS = 10 * 60 * 1000
  */
 function refreshInBackground(ctx: Context): void {
   const { trusted } = ctx
+  // A connect that installed a bundle raising the floor ended sessions: their pages move now.
+  trusted.onSessionsEnded = () => bundlesChanged(ctx)
   let first = true
   // A round that could not reach the network does not use up the interval: it is tried again soon.
   const once = async (): Promise<boolean> => {

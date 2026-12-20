@@ -5,6 +5,8 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 
 ## Unreleased
 
+## 1.4.6
+
 ### Security hardening
 
 - A security floor raised while adding or opening a server now ends running

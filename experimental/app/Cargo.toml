@@ -24,33 +24,33 @@ custom-protocol = ["shell", "tauri/custom-protocol"]
 [dependencies]
 reqwest = { version = "=0.13.5", optional = true, default-features = false, features = ["rustls-no-provider", "json"] }
 ed25519-dalek = { version = "=3.0.0", optional = true, default-features = false, features = [] }
-sha2 = { version = "=0.11.1", optional = true }
+sha2 = { version = "=0.11.3", optional = true }
 hex = { version = "=0.4.3", optional = true }
 base64 = { version = "=0.23.1", optional = true }
-zip = { version = "=9.8.2", optional = true, default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.9.0", optional = true, default-features = false, features = ["deflate-flate2"] }
 # zip selects flate2 without a backend; the pure-Rust one keeps the build free of C.
 flate2 = { version = "=1.1.11", optional = true, default-features = false, features = ["rust_backend"] }
-cookie = { version = "=0.18.3", optional = true, default-features = false }
+cookie = { version = "=0.18.4", optional = true, default-features = false }
 tokio-tungstenite = { version = "=0.30.0", optional = true, default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
 futures-util = { version = "=0.3.34", optional = true, default-features = false, features = ["sink", "std"] }
 # One TLS stack for every connection of the host: rustls speaks TLS 1.2 and 1.3 on every Windows and macOS version (SChannel before Windows 11 and
 # Secure Transport have no TLS 1.3), and rustls-platform-verifier keeps the decision on the operating system's own trust store (web_tls.rs).
 # The `ring` provider keeps the build free of C.
-rustls = { version = "=0.23.46", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.49", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = { version = "=0.7.1", optional = true }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 uuid = { version = "=1.29.3", features = ["v4"] }
 url = "=2.5.9"
-tokio = { version = "=1.54.1", features = ["sync", "time", "rt", "macros", "fs", "io-util"] }
+tokio = { version = "=1.54.2", features = ["sync", "time", "rt", "macros", "fs", "io-util"] }
 # `unstable`: several webviews in one window (the server rail beside the pages).
 tauri = { version = "=2.12.7", optional = true, features = ["unstable"] }
 # Signed native self-update. The same rustls stack and platform verifier as the rest of the host (its default provider is installed in web_tls.rs); no system proxy.
 # No `zip` feature: it is only for legacy zip-wrapped Windows packages (and pulls a vulnerable zip 4).
 tauri-plugin-updater = { version = "=2.14.1", optional = true, default-features = false, features = ["rustls-tls"] }
-minisign-verify = { version = "=0.3.0", optional = true }
+minisign-verify = { version = "=0.3.2", optional = true }
 [target.'cfg(target_os="macos")'.dependencies]
-apple-native-keyring-store = { version = "=1.0.2", optional = true, default-features = false, features = ["keychain"] }
+apple-native-keyring-store = { version = "=1.0.3", optional = true, default-features = false, features = ["keychain"] }
 objc2={version="=0.6.5",optional=true}
 objc2-foundation={version="=0.3.2",optional=true,default-features=false,features=["std","NSArray","NSBundle","NSError","NSString"]}
 objc2-user-notifications={version="=0.3.2",optional=true,default-features=false,features=["std","block2","UNNotification","UNNotificationContent","UNNotificationRequest","UNNotificationResponse","UNNotificationSettings","UNNotificationSound","UNNotificationTrigger","UNUserNotificationCenter"]}
@@ -63,10 +63,10 @@ keyring-core = { version = "=1.1.0", optional = true }
 # Signs the throwaway test releases; never part of the shipped program.
 minisign = "=0.10.0"
 tauri = { version = "=2.12.7", features = ["test"] }
-tokio = { version = "=1.54.1", features = ["net", "io-util", "rt", "macros"] }
+tokio = { version = "=1.54.2", features = ["net", "io-util", "rt", "macros"] }
 # A local TLS server with a throwaway CA for the protocol-version tests (web_tls.rs); never part of the shipped program.
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "pem"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
 [target.'cfg(any(target_os="macos",target_os="windows"))'.dev-dependencies]
 # keyring 3 wrote the session items of releases up to 0.3.x; a test reads them with the new store.
 keyring-v3 = { package = "keyring", version = "=3.6.3", default-features = false, features = ["apple-native", "windows-native"] }

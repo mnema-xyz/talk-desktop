@@ -8,6 +8,11 @@ Automated CI verifies custom-protocol isolation, unit tests, shared
 microphones, cameras, OS permission prompts, display capture, or fullscreen
 game overlays.
 
+**Current status (2026-12-21):**
+- **Windows:** Verified on physical hardware by the maintainer.
+- **macOS (Apple Silicon):** Verified on physical hardware by the maintainer.
+- **Linux (Debian / Ubuntu 24.04+):** **Pending** — not yet verified on physical hardware.
+
 **Release Gate:** Do not announce a broad desktop launch until all three
 platforms pass this checklist for the candidate release tag.
 

@@ -10,12 +10,14 @@ our release integrity process.
 
 - **Project owner & release approver:** `@msch128` (GitHub organization owner,
   `mnema-xyz`).
+- **Organization 2FA:** Required for all members, restricted to secure methods
+  only (authenticator apps, passkeys, security keys, GitHub Mobile).
 - **Build & release infrastructure:** GitHub Actions workflows in
   `mnema-xyz/talk-desktop` (`.github/workflows/desktop-release.yml`).
 - **Signing environment:** Release signing runs only inside a protected GitHub
   Environment (`release-signing` for platform code signing; `desktop-updater-signing`
   for the Ed25519/minisign updater feed) restricted to release tags `v*` on
-  `main`, with required reviewer approval and mandatory MFA on the organization.
+  `main`, with required reviewer approval where supported by the repository plan.
 
 ## What Is Signed Today
 
@@ -55,9 +57,11 @@ require secrets):
 
 Supported signing paths (selected via repository/environment decision):
 
-- **Option 1 (non-commercial OSS):** Certum Open Source via SimplySign cloud
-  HSM (requires pure AGPL-3.0 without commercial dual-licensing). Submit early
-  builds to Microsoft Security Intelligence to accelerate SmartScreen reputation.
+- **Option 1 (selected future path, non-commercial OSS):** Certum Open Source
+  via SimplySign cloud HSM. Compatible with our pure **AGPL-3.0-only** license
+  (no commercial dual-licensing). Prepared here; activation is deferred until
+  signing credentials are provisioned. Submit early builds to Microsoft Security
+  Intelligence to accelerate SmartScreen reputation.
 - **Option 2 (legal entity):** Azure Artifact Signing
   (`azure/artifact-signing-action`).
 - **Option 3 (post-launch):** SignPath Foundation free OSS code signing after

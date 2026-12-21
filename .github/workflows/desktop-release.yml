@@ -33,6 +33,12 @@ on:
 permissions:
   contents: read
 
+# Serialize signing runs so hardware/cloud HSM (e.g. Certum SimplySign TOTP)
+# tokens cannot collide across concurrent release workflows.
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify-tag:
     runs-on: ubuntu-latest
@@ -123,11 +129,34 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'installer'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           Copy-Item "$keyFile.pub" (Join-Path $out 'rehearsal-updater-windows.pub')
+      # Optional Authenticode signing for the Windows executables (Certum Open
+      # Source / Azure Artifact Signing). Dormant until WINDOWS_SIGN_CERT_SHA1
+      # is configured in the signing environment; never runs on rehearsals.
+      - name: Authenticode-sign the Windows executable (when configured)
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_SHA1: ${{ secrets.WINDOWS_SIGN_CERT_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_SHA1)) {
+            Write-Host 'Platform Windows code signing is not configured; keeping unsigned Beta build.'
+            exit 0
+          }
+          $ts = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { 'http://time.certum.pl' } else { $env:WINDOWS_TIMESTAMP_URL }
+          $exe = Join-Path $env:CARGO_TARGET_DIR 'release/mnema-native-client-preview.exe'
+          & signtool.exe sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $exe
+          if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed for app executable' }
+          & signtool.exe verify /pa /v $exe
+          if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for app executable' }
       - name: Build and sign the installer from the tested executable
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
+          WINDOWS_SIGN_CERT_SHA1: ${{ github.event_name == 'push' && secrets.WINDOWS_SIGN_CERT_SHA1 || '' }}
+          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && secrets.WINDOWS_TIMESTAMP_URL || '' }}
         working-directory: experimental/app
         run: |
           $ErrorActionPreference = 'Stop'
@@ -140,8 +169,19 @@ jobs:
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           $tag = '${{ needs.verify-tag.outputs.tag }}'.TrimStart('v')
           $name = "Mnema-Desktop_${tag}_x64-setup.exe"
-          Copy-Item $setup.FullName (Join-Path $out $name)
-          Copy-Item "$($setup.FullName).sig" (Join-Path $out "$name.sig")
+          $dest = Join-Path $out $name
+          Copy-Item $setup.FullName $dest
+          if (![string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_SHA1)) {
+            $ts = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { 'http://time.certum.pl' } else { $env:WINDOWS_TIMESTAMP_URL }
+            & signtool.exe sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $dest
+            if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed for installer' }
+            & signtool.exe verify /pa /v $dest
+            if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for installer' }
+            node ../../ui/node_modules/@tauri-apps/cli/tauri.js signer sign --app-version $tag $dest
+            if ($LASTEXITCODE -ne 0) { throw 'Updater signature after Authenticode signing failed' }
+          } else {
+            Copy-Item "$($setup.FullName).sig" "$dest.sig"
+          }
       # The portable copy updates itself from its ZIP (native_updates/portable.rs),
       # so the ZIP is packed and signed here, from the tested files, with the
       # version bound into the signature, exactly as the installer. The marker
@@ -275,17 +315,33 @@ jobs:
           { echo "REHEARSAL_KEY=$key"; echo "REHEARSAL_KEY_PASSWORD=$password"; } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/macos"
           cp "$RUNNER_TEMP/rehearsal.key.pub" "$RUNNER_TEMP/macos/rehearsal-updater-macos.pub"
-      # The executable is the tested one; the bundle step only wraps it, signs
-      # the app ad hoc (tauri.macos.conf.json) and signs the updater archive.
+      # The executable is the tested one; the bundle step wraps it, signs the
+      # app (ad hoc by default, or with Developer ID + hardened runtime +
+      # notarization when Apple secrets are configured) and signs the updater archive.
       - name: Bundle the app from the tested executable
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ github.event_name == 'push' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY_P8: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY_P8 || '' }}
         working-directory: experimental/app
         run: |
           set -euo pipefail
           chmod +x target/aarch64-apple-darwin/release/mnema-native-client-preview
-          node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app --features shell,web-client,custom-protocol
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+            chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            echo "MACOS_PLATFORM_SIGNED=1" >> "$GITHUB_ENV"
+            node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app --config tauri.macos.signed.conf.json --features shell,web-client,custom-protocol
+          else
+            echo "MACOS_PLATFORM_SIGNED=0" >> "$GITHUB_ENV"
+            node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app --features shell,web-client,custom-protocol
+          fi
       - name: Name the release files
         env:
           TAG: ${{ needs.verify-tag.outputs.tag }}
@@ -326,7 +382,11 @@ jobs:
       # way the updater does and run that. The updater puts it where the old app
       # was, under the old app's name: a copy updated from 1.3.5 or earlier keeps
       # "Mnema Desktop DEV.app" on disk, so the app is started from there too.
-      - name: The app is arm64 only, ad-hoc signed, asks for the devices and starts
+      - name: The app is arm64 only, properly signed, asks for the devices and starts
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ github.event_name == 'push' && secrets.APPLE_API_ISSUER || '' }}
         run: |
           set -euo pipefail
           check="$RUNNER_TEMP/check"
@@ -343,7 +403,21 @@ jobs:
           [[ "$archs" == "arm64" ]] || { echo '::error::the app is not arm64 only'; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
           signature="$(codesign -dv "$app" 2>&1)"
-          [[ "$signature" == *"Signature=adhoc"* ]] || { echo '::error::the app is not ad-hoc signed'; exit 1; }
+          if [ "${MACOS_PLATFORM_SIGNED:-0}" = "1" ]; then
+            [[ "$signature" != *"Signature=adhoc"* ]] || { echo '::error::expected Developer ID signature, got ad-hoc'; exit 1; }
+            spctl --assess --type execute --verbose=4 "$app"
+            codesign --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$RUNNER_TEMP/macos/"*.dmg
+            xcrun notarytool submit "$RUNNER_TEMP/macos/"*.dmg \
+              --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "$APPLE_API_KEY" \
+              --issuer "$APPLE_API_ISSUER" \
+              --wait
+            xcrun stapler staple "$RUNNER_TEMP/macos/"*.dmg
+            xcrun stapler validate "$RUNNER_TEMP/macos/"*.dmg
+            rm -f "$RUNNER_TEMP/AuthKey.p8"
+          else
+            [[ "$signature" == *"Signature=adhoc"* ]] || { echo '::error::the app is not ad-hoc signed'; exit 1; }
+          fi
           plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist" >/dev/null
           plutil -extract NSCameraUsageDescription raw "$app/Contents/Info.plist" >/dev/null
           # Only a browser download is quarantined; the updater's download is not.

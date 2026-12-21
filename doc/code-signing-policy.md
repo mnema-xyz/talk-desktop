@@ -41,13 +41,14 @@ require secrets):
 
 ### macOS (Developer ID + Notarization)
 
-- Hardened runtime enabled (`bundle.macOS.hardenedRuntime: true`) with minimal
-  entitlements in `experimental/app/entitlements.plist` (microphone, camera,
-  audio input).
-- Signed and notarized via `tauri-apps/tauri-action` using an App Store Connect
-  API key (`APPLE_API_KEY_PATH` written to `$RUNNER_TEMP/AuthKey.p8`,
-  `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_CERTIFICATE`,
-  `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`).
+- Guarded in `.github/workflows/desktop-release.yml` via
+  `experimental/app/tauri.macos.signed.conf.json` (`hardenedRuntime: true`,
+  `entitlements.plist` for microphone, camera, and audio input). Stays dormant
+  (ad-hoc signed) until all five Apple secrets are configured.
+- Signed and notarized via Tauri CLI + `xcrun notarytool` using an App Store
+  Connect API key (`APPLE_API_KEY_P8` written to `$RUNNER_TEMP/AuthKey.p8` with
+  `APPLE_API_KEY_PATH`, `APPLE_API_KEY`, `APPLE_API_ISSUER`,
+  `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`).
 - Mandatory post-build verification gates before publishing:
   - `codesign --verify --deep --strict --verbose=2`
   - `spctl --assess --type execute --verbose=4`

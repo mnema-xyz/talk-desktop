@@ -476,3 +476,8 @@ Tauri targets, Windows and macOS. The published Linux client is Electron and is 
 Linux-only GTK3 crates (`gtk`, `glib` 0.18, `proc-macro-error`) stay out of it;
 the Tauri host on Linux is not built. Details:
 [doc/security-review-1.2.md](doc/security-review-1.2.md).
+
+Signing process, protected environments and planned platform certificates:
+[doc/code-signing-policy.md](doc/code-signing-policy.md).
+Manual release verification on physical hardware:
+[doc/hardware-qualification-checklist.md](doc/hardware-qualification-checklist.md).

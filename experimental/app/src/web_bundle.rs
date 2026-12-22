@@ -121,6 +121,9 @@ pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) mod fuzz;
+
 /// The vectors in `test-vectors/` are shared with the Linux client, which
 /// ports this module to TypeScript; both read the same files and must give the
 /// same answers (`linux/test/vectors.test.ts`).

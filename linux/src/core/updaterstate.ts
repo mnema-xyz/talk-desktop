@@ -33,5 +33,6 @@ export function loadPersisted(dir: string | null): Persisted {
 }
 
 export function writeAtomic(path: string, bytes: Uint8Array): void {
-  writeFileAtomic(path, bytes, { dirMode: 0o700 })
+  // Synced: a kept package that a power cut tore would only be discarded, but the state names it.
+  writeFileAtomic(path, bytes, { dirMode: 0o700, sync: true })
 }

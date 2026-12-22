@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { writeFileAtomic } from './atomic.ts'
 import { type Bundle, type TrustedKey, BundleError, BundleRefused, verifyBundle } from './bundle.ts'
 import type { Refusal } from './refusal.ts'
-import { type PersistedState, readMarks, readState, readVersions, verifyAll } from './storecache.ts'
+import { type PersistedState, STATE_FILE, keepBackup, readMarks, readState, readVersions, verifyAll } from './storecache.ts'
 import { type Version, ZERO, compareVersions, formatVersion, maxVersion, minVersion } from './version.ts'
 
 export { type Refusal, refusalText } from './refusal.ts'
@@ -89,7 +89,9 @@ export class Store {
     }
     try {
       mkdirSync(this.dir, { recursive: true, mode: 0o700 })
-      writeFileAtomic(join(this.dir, 'state.json'), Buffer.from(JSON.stringify(state)))
+      keepBackup(this.dir)
+      // Synced: the floors and marks must not be lost to a power cut that keeps the rename.
+      writeFileAtomic(join(this.dir, STATE_FILE), Buffer.from(JSON.stringify(state)), { sync: true })
     } catch { /* the marks are rebuilt from the held bundles */ }
   }
 
@@ -180,7 +182,7 @@ export class Store {
         throw new BundleError('cannot create the cache directory')
       }
       try {
-        writeFileAtomic(join(this.dir, `mnema-web-${formatVersion(version)}.zip`), bytes)
+        writeFileAtomic(join(this.dir, `mnema-web-${formatVersion(version)}.zip`), bytes, { sync: true })
       } catch {
         throw new BundleError('cannot write the bundle')
       }

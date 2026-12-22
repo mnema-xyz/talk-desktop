@@ -260,3 +260,27 @@ test('a spec can be built for any version', () => {
   const s: Spec = spec('1.2.3')
   assert.equal(s.version, '1.2.3')
 })
+
+test('a damaged state file falls back to the last good one, as in the Tauri host', () => {
+  const d = dir()
+  const store = Store.load(d, bundle(spec('0.8.0')), trusted(7))
+  store.install(bundle(spec('0.8.4', { floor: '0.8.2' })), trusted(7))
+  store.install(bundle(spec('0.8.5')), trusted(7))
+  assert.equal(existsSync(join(d, 'state.json.partial')), false)
+  // A torn write (power loss), and the bundles that carried the floor are gone too.
+  writeFileSync(join(d, 'state.json'), '{"floors":')
+  for (const v of ['0.8.4', '0.8.5']) unlinkSync(join(d, `mnema-web-${v}.zip`))
+  const again = Store.load(d, bundle(spec('0.8.0')), trusted(7))
+  assert.deepEqual(again.floor(), [0, 8, 2], 'the floor survives')
+  // The next save is whole again.
+  assert.doesNotThrow(() => JSON.parse(readFileSync(join(d, 'state.json'), 'utf8')))
+})
+
+test('a short write is continued until every byte is written, and no progress is an error', async () => {
+  const { writeAll } = await import('../src/core/atomic.ts')
+  const got: number[] = []
+  writeAll(1, Buffer.from('abcdefgh'), (_fd, chunk) => { const n = Math.min(3, chunk.length); got.push(...chunk.subarray(0, n)); return n })
+  assert.equal(Buffer.from(got).toString(), 'abcdefgh')
+  assert.throws(() => writeAll(1, Buffer.from('abc'), () => 0), /short write/)
+  writeAll(1, Buffer.alloc(0), () => { throw new Error('nothing to write') })
+})

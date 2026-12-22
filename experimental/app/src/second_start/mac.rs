@@ -2,7 +2,7 @@
 //! clicked ("reopen"), which also brings back a window that was closed. A second
 //! copy from another place (a new disk image beside an app that was updated under
 //! its old name) is a program of its own to the system, so nothing else does this.
-use super::{Answer, no_answer};
+use super::{Answer, Other, no_answer};
 use objc2::{ClassType, msg_send, rc::Retained, rc::autoreleasepool};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventSendOptions, NSLocale, NSString};
@@ -40,7 +40,12 @@ pub(super) fn raise(identifier: &str, left: Duration) -> Answer {
             Err(_) => break,
         }
     }
-    no_answer(others.into_iter().filter_map(age).max())
+    // Every user has a folder of their own here, and the system lists only the apps of one session.
+    let known = |pid| Other {
+        age: age(pid),
+        here: true,
+    };
+    no_answer(&others.into_iter().map(known).collect::<Vec<_>>())
 }
 
 /// The processes of the other copies. Asked by identifier: the list of all running

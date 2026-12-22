@@ -36,15 +36,35 @@ enum Answer {
     Starting,
     /// No window, or a window that does not answer.
     Silent,
+    /// No copy of this person's that could be meant, but one of another user of the
+    /// computer (a shared portable folder), whose window cannot be seen from here.
+    Elsewhere,
 }
 
-/// What it means that no copy answered, by the age of the oldest one: a further
-/// start that also gave up is always younger than the copy that holds the folder.
+/// Another copy of the program. Who it belongs to and since when it runs is all
+/// that is known of one that does not answer.
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-fn no_answer(oldest: Option<Duration>) -> Answer {
-    match oldest {
-        Some(age) if age < YOUNG => Answer::Starting,
-        _ => Answer::Silent,
+struct Other {
+    age: Option<Duration>,
+    /// It runs in the session of this start, so the person can see and end it.
+    here: bool,
+}
+
+/// What it means that no copy answered. A copy of this person's that is old enough
+/// to have a window is the stuck one. Younger ones may be starting, or further
+/// starts that also gave up, so a copy of another user explains the held folder
+/// better: nobody is told to end that one.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+fn no_answer(others: &[Other]) -> Answer {
+    let old = |copy: &Other| copy.age.is_none_or(|age| age >= YOUNG);
+    if others.iter().any(|copy| copy.here && old(copy)) {
+        Answer::Silent
+    } else if others.iter().any(|copy| !copy.here) {
+        Answer::Elsewhere
+    } else if others.is_empty() {
+        Answer::Silent
+    } else {
+        Answer::Starting
     }
 }
 
@@ -95,8 +115,11 @@ fn outcome(met: Met, say: impl FnOnce(&str)) -> Result<InstanceLock, i32> {
             eprintln!("Mnema Desktop is already starting with this data folder.");
             Err(NOT_STARTED)
         }
-        Answer::Silent => {
-            let text = text::not_answering(german());
+        Answer::Silent | Answer::Elsewhere => {
+            let text = match answer {
+                Answer::Elsewhere => text::open_elsewhere(german()).to_owned(),
+                _ => text::not_answering(german()),
+            };
             eprintln!("{text}");
             say(&text);
             Err(NOT_STARTED)

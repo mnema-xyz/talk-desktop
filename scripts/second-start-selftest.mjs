@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // After the wait for the folder (1.5 s) the running copy has 3 s; the rest is for a slow machine.
 const LIMIT = 15_000
 // The message in English, the language of the machines this runs on.
-const DIALOG = 'already running but does not respond. End it in Activity Monitor'
+const DIALOG = 'already running but does not respond. Wait a moment and try again. If that does not help, end it in Activity Monitor and start it again.'
 
 /** An app bundle around the program, as the disk image brings it. */
 function bundle(name) {

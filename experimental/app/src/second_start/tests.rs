@@ -45,6 +45,8 @@ struct Copy {
 
 impl Copy {
     fn start(dir: &Path, answer: &str) -> Copy {
+        // Before the process, so that no wait of it can seem shorter than it was.
+        let begin = Instant::now();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "--nocapture"])
             .arg("second_start::tests::a_copy_in_a_process_of_its_own")
@@ -65,7 +67,7 @@ impl Copy {
         Copy {
             child,
             lines,
-            begin: Instant::now(),
+            begin,
         }
     }
 
@@ -225,30 +227,79 @@ fn of_eight_starts_at_once_exactly_one_runs() {
 
 #[test]
 fn a_copy_that_was_just_started_is_not_called_stuck() {
-    assert_eq!(no_answer(Some(Duration::from_secs(2))), Answer::Starting);
-    assert_eq!(no_answer(Some(YOUNG)), Answer::Silent);
-    assert_eq!(no_answer(None), Answer::Silent, "the age is not known");
+    let here = |age| Other { age, here: true };
+    let young = Some(Duration::from_secs(2));
+    assert_eq!(no_answer(&[here(young)]), Answer::Starting);
+    assert_eq!(no_answer(&[here(Some(YOUNG))]), Answer::Silent);
+    assert_eq!(no_answer(&[here(None)]), Answer::Silent, "age not known");
+    // A further start beside the stuck copy.
+    assert_eq!(no_answer(&[here(young), here(Some(YOUNG))]), Answer::Silent);
+    assert_eq!(no_answer(&[]), Answer::Silent, "held, but by no copy found");
     let starting = outcome(Met::Answered(Answer::Starting), |text| panic!("{text}"));
     assert!(matches!(starting, Err(NOT_STARTED)));
 }
 
 #[test]
-fn the_text_names_the_program_of_the_system_in_both_languages() {
-    let (english, german) = (text::not_answering(false), text::not_answering(true));
-    assert!(
-        english.starts_with("Mnema Desktop is already running but does not respond. End it in ")
-    );
-    assert!(english.ends_with(" and start it again."));
-    assert!(german.starts_with("Mnema Desktop läuft schon, antwortet aber nicht. Beende es i"));
-    assert!(german.ends_with(" und starte es neu."));
-    if cfg!(windows) {
-        assert!(english.contains("Task Manager") && german.contains("im Task-Manager"));
+fn nobody_is_told_to_end_the_copy_of_another_user() {
+    let copy = |seconds: Option<u64>, here| Other {
+        age: seconds.map(Duration::from_secs),
+        here,
+    };
+    // Windows may not tell the age of another user's process.
+    for theirs in [None, Some(5), Some(5000)] {
+        assert_eq!(no_answer(&[copy(theirs, false)]), Answer::Elsewhere);
+        // Two quick clicks: a start of this person's that also gave up.
+        let both = [copy(Some(1), true), copy(theirs, false)];
+        assert_eq!(no_answer(&both), Answer::Elsewhere);
+        // Each user has a copy of their own, and this person's is stuck.
+        let both = [copy(Some(5000), true), copy(theirs, false)];
+        assert_eq!(no_answer(&both), Answer::Silent);
     }
-    if cfg!(target_os = "macos") {
-        assert!(
-            english.contains("Activity Monitor") && german.contains("in der Aktivitätsanzeige")
-        );
+    let mut said = String::new();
+    let ended = outcome(Met::Answered(Answer::Elsewhere), |text| said = text.into());
+    assert!(matches!(ended, Err(NOT_STARTED)));
+    assert_eq!(said, text::open_elsewhere(german()));
+    for (german, advice) in [(false, "end it"), (true, "beende")] {
+        assert!(text::not_answering(german).contains(advice));
+        assert!(!text::open_elsewhere(german).contains(advice));
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_copy_of_the_same_user_is_known_by_its_session_and_age() {
+    let folder = Folder::new("session");
+    let first = Copy::start(&folder.0, "");
+    assert!(first.runs());
+    let copies = win::copies();
+    assert!(!copies.is_empty());
+    for copy in copies {
+        assert!(copy.here && copy.age.is_some_and(|age| age < Duration::from_secs(600)));
+    }
+}
+
+/// A copy that is busy, or slow to start, may be in a call: ending it is the last advice.
+#[test]
+fn the_text_advises_to_wait_first_and_names_the_program_of_the_system_in_both_languages() {
+    let (en, de) = if cfg!(windows) {
+        ("in Task Manager", "im Task-Manager")
+    } else if cfg!(target_os = "macos") {
+        ("in Activity Monitor", "in der Aktivitätsanzeige")
+    } else {
+        ("in the system monitor", "in der Systemüberwachung")
+    };
+    let english = [
+        "Mnema Desktop is already running but does not respond.",
+        "Wait a moment and try again.",
+        &format!("If that does not help, end it {en} and start it again."),
+    ];
+    let german = [
+        "Mnema Desktop läuft schon, antwortet aber gerade nicht.",
+        "Warte einen Moment und versuch es noch einmal.",
+        &format!("Hilft das nicht, beende es {de} und starte es neu."),
+    ];
+    assert_eq!(text::not_answering(false), english.join(" "));
+    assert_eq!(text::not_answering(true), german.join(" "));
 }
 
 /// A small app of the system's own making stands in for the running copy: it has
@@ -333,5 +384,7 @@ fn a_running_app_of_another_name_is_asked_for_its_window_and_a_frozen_one_costs_
     let limit = Duration::from_secs(1);
     assert_eq!(raise(limit), Answer::Starting, "it is young");
     let took = begin.elapsed();
-    assert!(took >= limit && took < limit + SLACK, "{took:?}");
+    // The system ends the wait for an answer up to 10 ms early.
+    let early = Duration::from_millis(100);
+    assert!(took + early >= limit && took < limit + SLACK, "{took:?}");
 }

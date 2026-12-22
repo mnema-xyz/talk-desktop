@@ -121,7 +121,7 @@ function Assert-Says($what) {
   }
   $after = [int]$clock.ElapsedMilliseconds
   $text = [Second]::BoxText($box)
-  if ($text -notmatch 'already running but does not respond.*Task Manager') { throw "${what}: the message says '$text'" }
+  if ($text -notmatch 'already running but does not respond\. Wait a moment and try again\. If that does not help, end it in Task Manager and start it again\.') { throw "${what}: the message says '$text'" }
   $null = [Second]::PostMessage($box, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE, as OK
   if (!$p.WaitForExit(5000)) { throw "${what}: still there after the message was closed" }
   if ($p.ExitCode -ne 1) { throw "${what}: exit code $($p.ExitCode), expected 1" }

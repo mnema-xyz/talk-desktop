@@ -1,16 +1,20 @@
 //! Windows: the window of the running copy is found by its title, asked whether it
 //! answers, and brought to the front.
-use super::{Answer, no_answer};
+use super::{Answer, Other, no_answer};
 use crate::ui_watch::hung_window::answers;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, FILETIME, HWND, INVALID_HANDLE_VALUE, LPARAM},
+    Foundation::{
+        CloseHandle, ERROR_ACCESS_DENIED, FILETIME, GetLastError, HWND, INVALID_HANDLE_VALUE,
+        LPARAM,
+    },
     Globalization::GetUserDefaultUILanguage,
     System::{
         Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
             TH32CS_SNAPPROCESS,
         },
+        RemoteDesktop::ProcessIdToSessionId,
         Threading::{
             GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
         },
@@ -44,7 +48,7 @@ pub(super) fn raise(bare: &str, product: &str, left: Duration) -> Answer {
         }
         return Answer::Shown;
     }
-    no_answer(oldest_copy())
+    no_answer(&copies())
 }
 
 struct Search {
@@ -91,11 +95,34 @@ fn text(read: impl FnOnce(*mut u16, i32) -> i32) -> String {
     String::from_utf16_lossy(&buffer[..length.max(0) as usize])
 }
 
-/// The age of the oldest other process of this program's file.
-fn oldest_copy() -> Option<Duration> {
-    let exe = std::env::current_exe().ok()?;
-    let name = exe.file_name()?.to_string_lossy().to_lowercase();
-    processes(&name).into_iter().filter_map(age).max()
+/// The other processes of this program's file, of every user.
+pub(super) fn copies() -> Vec<Other> {
+    let exe = std::env::current_exe().ok();
+    let name = exe.as_deref().and_then(|path| path.file_name());
+    let Some(name) = name.map(|name| name.to_string_lossy().to_lowercase()) else {
+        return Vec::new();
+    };
+    let known = |pid| {
+        let age = age(pid);
+        here(pid, age.is_some()).map(|here| Other { age, here })
+    };
+    processes(&name).into_iter().filter_map(known).collect()
+}
+
+/// Whether a process runs in the session of this one; none when it is gone.
+/// Windows does not tell a normal user the session of another user's process, so a
+/// refusal is an answer too. A copy of this user's that runs as administrator may
+/// be refused as well, but still tells its age (`aged`).
+fn here(pid: u32, aged: bool) -> Option<bool> {
+    let (mut own, mut other) = (0u32, 0u32);
+    // SAFETY: both numbers outlive the calls.
+    unsafe {
+        if ProcessIdToSessionId(pid, &mut other) == 0 {
+            return (GetLastError() == ERROR_ACCESS_DENIED).then_some(aged);
+        }
+        let known = ProcessIdToSessionId(GetCurrentProcessId(), &mut own) != 0;
+        Some(!known || own == other)
+    }
 }
 
 fn processes(name: &str) -> Vec<u32> {

@@ -19,11 +19,20 @@ use std::sync::Arc;
 /// The protocol versions the host offers: 1.2 as the floor, 1.3 preferred.
 static VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS12, &rustls::version::TLS13];
 
+/// The one place the ring provider is built. rustls 0.23.48 deprecated
+/// `ring::default_provider()` ("no support for post-quantum algorithms"); the
+/// host stays on ring on purpose (no C toolchain on Windows, same licenses), so
+/// the warning is allowed here and nowhere else.
+#[allow(deprecated)]
+fn ring_provider() -> CryptoProvider {
+    ring::default_provider()
+}
+
 /// Installs the process-wide provider the update plugin's client looks for.
 /// A no-op once one is set.
 pub fn install_provider() {
     if CryptoProvider::get_default().is_none() {
-        let _ = ring::default_provider().install_default();
+        let _ = ring_provider().install_default();
     }
 }
 
@@ -38,7 +47,7 @@ pub fn log_failure(why: &rustls::Error) {
 /// and later. Built per client; it is cheap and holds no connection state.
 pub fn client_config() -> Result<ClientConfig, rustls::Error> {
     install_provider();
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(ring_provider());
     #[cfg(test)]
     let verifier = Verifier::new_with_extra_roots(tests::extra_roots(), Arc::clone(&provider))?;
     #[cfg(not(test))]
@@ -72,6 +81,21 @@ pub(crate) mod tests {
         ca: CertificateDer<'static>,
         chain: Vec<CertificateDer<'static>>,
         key: Vec<u8>,
+    }
+
+    #[test]
+    fn the_ring_provider_offers_tls12_and_tls13_suites() {
+        let suites = ring_provider().cipher_suites;
+        assert!(
+            suites
+                .iter()
+                .any(|s| s.version() == &rustls::version::TLS12)
+        );
+        assert!(
+            suites
+                .iter()
+                .any(|s| s.version() == &rustls::version::TLS13)
+        );
     }
 
     fn make_pki(name: &str) -> Pki {
@@ -137,16 +161,15 @@ pub(crate) mod tests {
             stranger = make_pki("Somebody else");
             &stranger
         };
-        let config =
-            rustls::ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-                .with_protocol_versions(versions)
-                .unwrap()
-                .with_no_client_auth()
-                .with_single_cert(
-                    pki.chain.clone(),
-                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pki.key.clone())),
-                )
-                .unwrap();
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(ring_provider()))
+            .with_protocol_versions(versions)
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                pki.chain.clone(),
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pki.key.clone())),
+            )
+            .unwrap();
         let acceptor = TlsAcceptor::from(Arc::new(config));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = Url::parse(&format!("https://{}/", listener.local_addr().unwrap())).unwrap();

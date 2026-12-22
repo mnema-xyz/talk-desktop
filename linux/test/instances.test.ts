@@ -267,6 +267,20 @@ test('removing a server wipes its session and only its session', () => {
   assert.equal(r.session(id('a.example')), null, 'the removed server leads nowhere')
 })
 
+test('a response that arrives after the server was removed saves nothing', () => {
+  const dir = tmp()
+  const r = registry('a.example')
+  const vault = new Memory()
+  const a = session(r, id('a.example'), vault, dir)
+  a.instance.jar.store(['session=x; Max-Age=3600; Secure'], true, 10)
+  assert.ok(vault.load(id('a.example')))
+  a.instance.jar.forget()
+  a.instance.jar.store(['session=y; Max-Age=3600; Secure'], true, 11)
+  assert.equal(vault.load(id('a.example')), null, 'the secret store entry stays gone')
+  assert.equal(existsSync(join(dir, `${id('a.example')}.json`)), false, 'and so does the fallback file')
+  assert.equal(a.instance.jar.header(12), null)
+})
+
 test('only a running server has a session', () => {
   const r = registry('a.example')
   assert.equal(r.session(id('a.example')), null)

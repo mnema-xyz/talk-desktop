@@ -151,16 +151,21 @@ function actionsFor(s) {
   }
 }
 
+// Text that did not change is left alone: a live region announces a replaced text node again.
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
 function render(s) {
   const key = JSON.stringify(s);
   if (key === last) return;
   last = key;
   document.documentElement.lang = de ? 'de' : 'en';
   document.title = titleFor(s);
-  $('title').textContent = titleFor(s);
+  setText($('title'), titleFor(s));
   document.querySelector('.mark').className = 'mark' + (s.phase === 'failed' ? ' err' : '');
   shown = s;
-  $('detail').textContent = detailFor(s);
+  setText($('detail'), detailFor(s));
   clearTimeout(copiedTimer);
   $('copy').hidden = s.phase !== 'failed';
   $('copy').textContent = T.copy;
@@ -170,16 +175,21 @@ function render(s) {
   const bar = $('bar');
   const busy = s.phase === 'downloading' || s.phase === 'installing' || s.phase === 'checking';
   bar.hidden = !busy;
+  bar.setAttribute('aria-label', titleFor(s));
   bar.classList.toggle('indeterminate', !(s.phase === 'downloading' && s.total));
   const pct = s.phase === 'downloading' && s.total ? Math.min(100, Math.round((s.received / s.total) * 100)) : 0;
   $('fill').style.width = pct ? pct + '%' : '';
   if (pct) bar.setAttribute('aria-valuenow', String(pct)); else bar.removeAttribute('aria-valuenow');
-  $('actions').replaceChildren(...actionsFor(s).map(([label, action, primary]) => button(label, action, primary)));
+  // The buttons are made anew for every state; a keyboard user keeps their place: the main button of the new state gets the focus.
+  const actions = $('actions');
+  const keepFocus = actions.contains(document.activeElement) || document.activeElement === document.body || document.activeElement === null;
+  actions.replaceChildren(...actionsFor(s).map(([label, action, primary]) => button(label, action, primary)));
+  if (keepFocus) (actions.querySelector('.primary') || actions.querySelector('button'))?.focus();
   const skippable = s.version && (s.phase === 'available' || s.phase === 'failed');
   $('skip').hidden = !skippable;
-  $('skip').textContent = T.skip;
-  $('version').textContent = T.version(s.current);
-  $('release').textContent = T.releaseLink;
+  setText($('skip'), T.skip);
+  setText($('version'), T.version(s.current));
+  setText($('release'), T.releaseLink);
 }
 
 async function act(action) {

@@ -52,17 +52,6 @@ export function badgeCount(count: number): number {
   return Number.isFinite(count) ? Math.min(MAX_BADGE, Math.max(0, Math.trunc(count))) : 0
 }
 
-/** Allows a toast at most every MIN_GAP_MS. */
-export class ToastGate {
-  private last = Number.NEGATIVE_INFINITY
-
-  allow(now: number): boolean {
-    if (now - this.last < MIN_GAP_MS) return false
-    this.last = now
-    return true
-  }
-}
-
 export const MAX_SERVER_NAME = 60
 
 /** The title with the name of the server behind it, once there is more than one: a toast says which server it is from. */
@@ -71,18 +60,48 @@ export function taggedTitle(title: string, name: string, several: boolean): stri
   return several ? `${clean} \u00b7 ${toastText(name, MAX_SERVER_NAME)}` : clean
 }
 
-/** One gate per server: a server that floods does not hold up the others. */
-export class ToastGates {
-  private readonly gates = new Map<string, ToastGate>()
+/** What the throttle says about a toast: show it now, or keep it (`flush`: this one starts the wait, whoever holds the newest one at the end shows it). */
+export type ToastOffer<T> = { kind: 'show', toast: T } | { kind: 'held', waitMs: number, flush: boolean }
 
-  allow(server: string, now: number): boolean {
-    let gate = this.gates.get(server)
-    if (!gate) { gate = new ToastGate(); this.gates.set(server, gate) }
-    return gate.allow(now)
+/**
+ * One throttle per server (a server that floods does not hold up the others):
+ * a toast inside `MIN_GAP_MS` of the last one is kept, the newest kept toast
+ * replaces an older one, and it is shown when the gap is over. Nothing is
+ * lost but the toasts in between (as in the Tauri host's `throttle.rs`).
+ */
+export class ToastGates<T = unknown> {
+  private readonly last = new Map<string, number>()
+  private readonly held = new Map<string, T>()
+
+  offer(server: string, now: number, toast: T): ToastOffer<T> {
+    const at = this.last.get(server)
+    if (at !== undefined && now - at < MIN_GAP_MS) {
+      const flush = !this.held.has(server)
+      this.held.set(server, toast)
+      return { kind: 'held', waitMs: MIN_GAP_MS - (now - at), flush }
+    }
+    this.held.delete(server)
+    this.last.set(server, now)
+    return { kind: 'show', toast }
+  }
+
+  /** The kept toast, when its wait is over; it starts a new gap. */
+  takeHeld(server: string, now: number): T | null {
+    const toast = this.held.get(server)
+    if (toast === undefined) return null
+    this.held.delete(server)
+    this.last.set(server, now)
+    return toast
+  }
+
+  /** A toast that could not be shown does not use up the gap. */
+  release(server: string): void {
+    this.last.delete(server)
   }
 
   forget(server: string): void {
-    this.gates.delete(server)
+    this.last.delete(server)
+    this.held.delete(server)
   }
 }
 

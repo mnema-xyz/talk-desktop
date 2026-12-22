@@ -294,4 +294,23 @@ describe('update page', () => {
     expect(html).not.toMatch(/<script(?![^>]*\ssrc=)|\son\w+=|https?:\/\//i)
     expect(script).not.toMatch(/fetch\(|XMLHttpRequest|innerHTML|eval\(/)
   })
+
+  it('does not re-announce itself while a download progresses, names the bar and keeps the focus on the main button', async () => {
+    await open({ phase: 'available', version: '0.2.0' })
+    expect(document.activeElement?.textContent).toBe('Update now')
+    state = { ...base, phase: 'downloading', version: '0.2.0', mode: 'now', total: 1000, received: 100 }
+    await vi.advanceTimersByTimeAsync(600)
+    const title = document.getElementById('title')!.firstChild
+    const detail = document.getElementById('detail')!.firstChild
+    state = { ...state, received: 400 }
+    await vi.advanceTimersByTimeAsync(600)
+    expect(document.getElementById('title')!.firstChild).toBe(title)
+    expect(document.getElementById('detail')!.firstChild).toBe(detail)
+    expect(document.getElementById('bar')!.getAttribute('aria-label')).toBe('Downloading update…')
+    expect(document.getElementById('app')!.hasAttribute('aria-live')).toBe(false)
+    expect(document.getElementById('detail')!.getAttribute('aria-live')).toBe('polite')
+    state = { ...state, phase: 'failed', error: 'offline' }
+    await vi.advanceTimersByTimeAsync(600)
+    expect(document.activeElement?.textContent).toBe('Retry')
+  })
 })

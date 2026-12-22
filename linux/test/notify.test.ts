@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MAX_BADGE, MAX_BODY, MAX_SERVER_NAME, MAX_TITLE, MIN_GAP_MS, ToastGate, ToastGates, badgeCount, cleanText, neutraliseMarkup, serverMenuAction, taggedTitle, toastText, validId } from '../src/core/notify.ts'
+import { MAX_BADGE, MAX_BODY, MAX_SERVER_NAME, MAX_TITLE, MIN_GAP_MS, ToastGates, badgeCount, cleanText, neutraliseMarkup, serverMenuAction, taggedTitle, toastText, validId } from '../src/core/notify.ts'
 
 test('toast text is flattened to plain, bounded text', () => {
   assert.equal(cleanText('a\nb\tc\u0000d‮e', 50), 'a b c de')
@@ -35,11 +35,17 @@ test('the badge is a bounded whole number', () => {
   assert.equal(badgeCount(Number.POSITIVE_INFINITY), 0)
 })
 
-test('toasts are rate limited', () => {
-  const gate = new ToastGate()
-  assert.equal(gate.allow(1000), true)
-  assert.equal(gate.allow(1000 + MIN_GAP_MS - 1), false)
-  assert.equal(gate.allow(1000 + MIN_GAP_MS), true)
+test('a toast inside the gap is kept, the newest wins, and it is shown when the gap is over', () => {
+  const gates = new ToastGates<string>()
+  assert.deepEqual(gates.offer('a', 1000, 'first'), { kind: 'show', toast: 'first' })
+  const second = gates.offer('a', 1100, 'second')
+  assert.deepEqual(second, { kind: 'held', waitMs: MIN_GAP_MS - 100, flush: true })
+  assert.deepEqual(gates.offer('a', 1150, 'third'), { kind: 'held', waitMs: MIN_GAP_MS - 150, flush: false })
+  assert.equal(gates.takeHeld('a', 1000 + MIN_GAP_MS), 'third')
+  assert.equal(gates.takeHeld('a', 1000 + MIN_GAP_MS), null)
+  // The shown held toast started a new gap.
+  assert.equal(gates.offer('a', 1000 + MIN_GAP_MS + 10, 'fourth').kind, 'held')
+  assert.equal(gates.offer('a', 1000 + 2 * MIN_GAP_MS, 'fifth').kind, 'show')
 })
 
 test('the notification commands are allowed in the instance window only, and the capability is announced there only', () => {
@@ -58,12 +64,15 @@ test('a toast names its server once there are several, and a server that floods 
   const long = taggedTitle('t'.repeat(500), 'n\n'.repeat(200), true)
   assert.ok(Array.from(long).length <= MAX_TITLE + MAX_SERVER_NAME + 3)
   assert.ok(!long.includes('\n'))
-  const gates = new ToastGates()
-  assert.equal(gates.allow('a', 1000), true)
-  assert.equal(gates.allow('a', 1100), false)
-  assert.equal(gates.allow('b', 1100), true)
+  const gates = new ToastGates<string>()
+  assert.equal(gates.offer('a', 1000, 'x').kind, 'show')
+  assert.equal(gates.offer('a', 1100, 'x').kind, 'held')
+  assert.equal(gates.offer('b', 1100, 'x').kind, 'show')
   gates.forget('a')
-  assert.equal(gates.allow('a', 1101), true)
+  assert.equal(gates.takeHeld('a', 1200), null)
+  assert.equal(gates.offer('a', 1101, 'x').kind, 'show')
+  gates.release('a')
+  assert.equal(gates.offer('a', 1102, 'x').kind, 'show')
 })
 
 test('the server menu names what its entries do', () => {

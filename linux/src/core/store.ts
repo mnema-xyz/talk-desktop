@@ -186,6 +186,8 @@ export class Store {
       }
     }
     this.trusted = keys.map((k) => k.id)
+    // A bundle from a trusted signer is held again: the "signer withdrawn" reason no longer applies (as in the Tauri store).
+    this.withdrawn = false
     this.raiseMarks(bundle)
     this.recompute()
     this.heldBundles.push({ bundle, source: 'cache' })

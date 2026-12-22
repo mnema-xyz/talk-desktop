@@ -54,3 +54,15 @@ test('removing or reconnecting a server cancels its waiting retry, and a new one
   mock.timers.tick(600_000)
   assert.deepEqual(started, ['b-new'])
 })
+
+test('after sleep every waiting retry goes at once, once', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const retries = new Retries()
+  const started: string[] = []
+  retries.schedule('a', 5, (next) => started.push(`a${next}`))
+  retries.schedule('b', 0, (next) => started.push(`b${next}`))
+  retries.runNow()
+  assert.deepEqual(started.sort(), ['a6', 'b1'])
+  mock.timers.tick(600_000)
+  assert.deepEqual(started.length, 2, 'the cancelled timers do not fire again')
+})

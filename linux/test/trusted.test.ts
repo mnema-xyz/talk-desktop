@@ -269,6 +269,23 @@ test('a bundle installed without a floor leaves a running session alone', async 
   assert.equal(t.session(session.id), session)
 })
 
+test('servers that start together and are ahead of every bundle share one round', async () => {
+  const { signText } = await import('./helpers/fixtures.ts')
+  const text = JSON.stringify({ schema: 1, serial: 1, issued_at: '2026-10-17T10:00:00Z', expires_at: '2027-01-15T10:00:00Z', bundle_keys: [testKey(7).hex], revoked_bundle_keys: [], updater_keys: [], revoked_updater_keys: [] })
+  let installs = 0
+  let trustFetches = 0
+  const t = new Trusted(null, bundle(spec('0.9.0')), deps({
+    pinned: () => keysFor(7),
+    root: testKey(9).hex,
+    fetchTrust: async () => { trustFetches += 1; await new Promise((r) => setTimeout(r, 20)); return { doc: Buffer.from(text), sig: Buffer.from(signText(testKey(9), text)) } },
+    installNewer: async (store, keys) => { installs += 1; await new Promise((r) => setTimeout(r, 20)); return store.install(bundle(spec('1.0.0', { api: 2 })), keys()) },
+  }))
+  const held = await Promise.all([1, 2, 3].map(() => t.choose({ version: [1, 0, 0], webClientApi: 2 })))
+  assert.deepEqual(held.map((h) => h.bundle.webClientApi), [2, 2, 2])
+  assert.equal(installs, 1, 'one download for three servers')
+  assert.equal(trustFetches, 1, 'one trust round for three servers')
+})
+
 async function health(body: object): Promise<TestServer> {
   const server = await serve(reply(200, { 'content-type': 'application/json' }, JSON.stringify(body)))
   servers.push(server)

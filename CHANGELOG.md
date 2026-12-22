@@ -5,6 +5,32 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 
 ## Unreleased
 
+## 1.4.7
+
+### Fixes
+
+- The app no longer starts twice on the same data folder: a second launch
+  brings the open window to the front instead. After an update the new version
+  waits for the old one to close, so it restarts reliably.
+- A server you removed stays signed out, also when an answer from it was still
+  on its way at the moment you removed it (Linux).
+- Linux no longer drops a notification that arrives right after another one
+  from the same server; the newest one is shown a moment later.
+- Games installed in a folder directly under a drive (for example
+  `D:\Cyberpunk2077`) are recognised from the game launchers' libraries.
+- The portable update is safer: it checks the protected folders whatever their
+  letter case, and if one of its files cannot be put in place it keeps the old
+  program instead of mixing old and new files.
+- The Linux client keeps its security settings when its state file is damaged
+  by a power cut, and update files are written completely before they replace
+  anything.
+- Servers that were unreachable are tried again as soon as the computer wakes
+  up or the window comes back to the front.
+- The update window no longer repeats its text for screen readers while a
+  download runs, and keeps the keyboard focus on its main button.
+- Dependencies are up to date (Electron 45.7, Tauri 2.13, TLS and Windows
+  libraries).
+
 ## 1.4.6
 
 ### Security hardening

@@ -101,8 +101,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // Before anything reads or sweeps the data folder: one copy per folder.
     let data_dir = crate::storage::data_dir(app.handle());
     if let Some(dir) = &data_dir {
-        match crate::single_instance::claim(dir) {
+        let wait = crate::single_instance::wait_for(dir);
+        match crate::single_instance::claim_waiting(dir, wait, crate::single_instance::STEP) {
             crate::single_instance::Claim::Held(lock) => {
+                crate::single_instance::clear_mark(dir);
                 app.manage(lock);
             }
             crate::single_instance::Claim::Taken => {

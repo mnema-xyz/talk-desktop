@@ -20,8 +20,6 @@ pub(crate) fn show_error(text: &str) {
     std::thread::spawn(move || show_dialog(Dialog::Error, &text));
 }
 
-/// A modal dialog of the platform. `true` unless a question was answered no
-/// (or could not be asked).
 /// One question at a time: a link that asks while another question is open
 /// is dropped, so a page that opens many windows cannot stack dialogs and
 /// helper processes.
@@ -41,6 +39,8 @@ impl Drop for Question {
     }
 }
 
+/// A modal dialog of the platform. `true` unless a question was answered no,
+/// could not be asked, or was dropped because another question is open.
 pub(super) fn show_dialog(kind: Dialog, text: &str) -> bool {
     let _turn = match kind {
         Dialog::Error => None,

@@ -287,10 +287,13 @@ pub(super) async fn apply_pending<R: Runtime>(app: &AppHandle<R>) {
     }
     let _ = open_window(app, false);
     // On macOS this may ask for the administrator password.
+    // The installer starts the new copy: the data folder is let go first.
+    super::now::hand_over(app);
     let installed = tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await;
     match installed {
         Ok(Ok(())) => app.restart(),
         _ => {
+            super::now::take_back(app);
             discard_pending(&state);
             state.with(|i| i.busy = false);
             fail(&state, Failure::Install);

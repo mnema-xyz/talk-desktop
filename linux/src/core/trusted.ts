@@ -229,7 +229,10 @@ export class Trusted {
    */
   refresh(first: boolean): Promise<boolean> {
     return this.exclusive(async () => {
-      try { return await this.refreshRound(first) } finally { this.lastRoundAt = Date.now() }
+      const changed = await this.refreshRound(first)
+      // A round that did not reach the network (offline, no fresh statement) is no reason for a connect to skip its own try.
+      if (this.reached) this.lastRoundAt = Date.now()
+      return changed
     })
   }
 
@@ -318,7 +321,7 @@ export class Trusted {
           this.deps.log(`could not install a newer bundle: ${errorText(error)}`)
         }
       }
-      this.lastRoundAt = Date.now()
+      if (this.fresh()) this.lastRoundAt = Date.now()
     }
     // Sessions ended by anything in this call (a revocation in the trust round, a floor raised by the install): pages move now.
     if (this.endedCount !== endedBefore) this.notifySessionsEnded()

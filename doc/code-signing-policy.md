@@ -39,6 +39,11 @@ SmartScreen and macOS Gatekeeper.
 Planned platform signing configuration (guarded in CI so normal builds do not
 require secrets):
 
+A manual rehearsal of the release takes the unsigned path, like a tag today.
+Before any platform signing value is configured, rehearse the signed path with
+`gh workflow run desktop-release.yml -f version=X.Y.Z -f signing=true`: it signs
+with throwaway certificates (it cannot prove notarization).
+
 ### macOS (Developer ID + Notarization)
 
 - Guarded in `.github/workflows/desktop-release.yml` via

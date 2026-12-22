@@ -98,8 +98,29 @@ fn on_menu(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
 }
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    crate::storage::adopt_profile_files(app.handle());
+    // Before anything reads or sweeps the data folder: one copy per folder.
     let data_dir = crate::storage::data_dir(app.handle());
+    if let Some(dir) = &data_dir {
+        let wait = crate::single_instance::wait_for(dir);
+        match crate::single_instance::claim_waiting(dir, wait, crate::single_instance::STEP) {
+            crate::single_instance::Claim::Held(lock) => {
+                crate::single_instance::clear_mark(dir);
+                app.manage(lock);
+            }
+            crate::single_instance::Claim::Taken => {
+                eprintln!("Mnema Desktop is already running with this data folder.");
+                crate::single_instance::raise_running(
+                    crate::web_shell::TITLE,
+                    crate::web_shell::PRODUCT,
+                );
+                std::process::exit(0);
+            }
+            crate::single_instance::Claim::Unavailable(why) => {
+                eprintln!("Mnema Desktop: could not guard against a second copy ({why}).");
+            }
+        }
+    }
+    crate::storage::adopt_profile_files(app.handle());
     let trusted = Trusted::new(
         data_dir,
         (!BUILTIN_BUNDLE.is_empty()).then_some(BUILTIN_BUNDLE),

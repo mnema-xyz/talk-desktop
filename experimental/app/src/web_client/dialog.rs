@@ -20,9 +20,35 @@ pub(crate) fn show_error(text: &str) {
     std::thread::spawn(move || show_dialog(Dialog::Error, &text));
 }
 
-/// A modal dialog of the platform. `true` unless a question was answered no
-/// (or could not be asked).
+/// One question at a time: a link that asks while another question is open
+/// is dropped, so a page that opens many windows cannot stack dialogs and
+/// helper processes.
+static QUESTION_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct Question;
+
+impl Question {
+    fn ask() -> Option<Question> {
+        (!QUESTION_OPEN.swap(true, std::sync::atomic::Ordering::AcqRel)).then_some(Question)
+    }
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        QUESTION_OPEN.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// A modal dialog of the platform. `true` unless a question was answered no,
+/// could not be asked, or was dropped because another question is open.
 pub(super) fn show_dialog(kind: Dialog, text: &str) -> bool {
+    let _turn = match kind {
+        Dialog::Error => None,
+        Dialog::Confirm | Dialog::Add => match Question::ask() {
+            Some(turn) => Some(turn),
+            None => return false,
+        },
+    };
     #[cfg(target_os = "windows")]
     {
         windows_dialog::show(kind, text)
@@ -139,5 +165,21 @@ pub(super) mod windows_dialog {
                 1,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    #[test]
+    fn only_one_question_is_open_at_a_time() {
+        let first = Question::ask().expect("free");
+        assert!(Question::ask().is_none(), "a second question is dropped");
+        drop(first);
+        assert!(
+            Question::ask().is_some(),
+            "free again once the first is answered"
+        );
     }
 }

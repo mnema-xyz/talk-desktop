@@ -29,6 +29,8 @@ mod selftest_page;
 #[cfg(feature = "real-selftest")]
 mod selftest_real;
 #[cfg(feature = "web-client")]
+mod single_instance;
+#[cfg(feature = "web-client")]
 mod storage;
 #[cfg(feature = "web-client")]
 mod ui_watch;

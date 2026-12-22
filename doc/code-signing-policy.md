@@ -44,7 +44,7 @@ require secrets):
 - Guarded in `.github/workflows/desktop-release.yml` via
   `experimental/app/tauri.macos.signed.conf.json` (`hardenedRuntime: true`,
   `entitlements.plist` for microphone, camera, and audio input). Stays dormant
-  (ad-hoc signed) until all five Apple secrets are configured.
+  (ad-hoc signed) until all six Apple values are configured in the `desktop-updater-signing` environment (a partial set stops the release).
 - Signed and notarized via Tauri CLI + `xcrun notarytool` using an App Store
   Connect API key (`APPLE_API_KEY_P8` written to `$RUNNER_TEMP/AuthKey.p8` with
   `APPLE_API_KEY_PATH`, `APPLE_API_KEY`, `APPLE_API_ISSUER`,

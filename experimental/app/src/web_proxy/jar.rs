@@ -262,22 +262,26 @@ pub(super) fn write_private(file: &Option<PathBuf>, raw: &[u8]) {
     if let Some(parent) = file.parent() {
         create_private_dir(parent);
     }
+    // A new file next to the old one, then a rename: a crash or a full disk
+    // leaves the old jar whole, never an empty or cut one (which would sign the
+    // person out). The new file is made 0600 on Unix even if the old one was not.
+    let mut temporary = file.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    let _ = std::fs::remove_file(&temporary);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    if let Ok(mut out) = options.open(file) {
-        // The mode above only applies to a file that is created; one left by
-        // an older client or restored from a backup keeps its own.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = out.set_permissions(std::fs::Permissions::from_mode(0o600));
-        }
-        let _ = std::io::Write::write_all(&mut out, raw);
+    let written = options.open(&temporary).and_then(|mut out| {
+        std::io::Write::write_all(&mut out, raw)?;
+        out.sync_all()
+    });
+    if written.is_err() || std::fs::rename(&temporary, file).is_err() {
+        let _ = std::fs::remove_file(&temporary);
     }
 }
 
@@ -290,4 +294,50 @@ fn create_private_dir(dir: &std::path::Path) {
         builder.mode(0o700);
     }
     let _ = builder.create(dir);
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mnema-jar-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_file_is_replaced_whole_and_private() {
+        let dir = scratch("replace");
+        let file = Some(dir.join("jar.json"));
+        write_private(&file, b"one");
+        write_private(&file, b"two");
+        assert_eq!(std::fs::read(dir.join("jar.json")).unwrap(), b"two");
+        assert!(
+            !dir.join("jar.json.tmp").exists(),
+            "no temporary file is left"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.join("jar.json"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_write_that_cannot_be_made_leaves_the_old_file_whole() {
+        let dir = scratch("keep");
+        std::fs::write(dir.join("jar.json"), b"old session").unwrap();
+        // The temporary name is taken by a folder, so the new content cannot be written.
+        std::fs::create_dir(dir.join("jar.json.tmp")).unwrap();
+        write_private(&Some(dir.join("jar.json")), b"new");
+        assert_eq!(std::fs::read(dir.join("jar.json")).unwrap(), b"old session");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

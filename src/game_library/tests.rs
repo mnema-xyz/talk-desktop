@@ -112,6 +112,20 @@ fn broad_or_relative_folders_never_become_game_folders() {
         assert!(normalize_dir(dir).is_none(), "{dir:?}");
     }
     assert!(normalize_dir(r"C:\Games\Foo").is_some());
+    // One folder under a drive root is a game's own, unless it is a shared one.
+    assert_eq!(
+        normalize_dir(r"D:\Cyberpunk2077\").as_deref(),
+        Some("d:/cyberpunk2077")
+    );
+    for shared in [
+        r"D:\GOG Games",
+        r"E:\SteamLibrary",
+        r"D:\Windows",
+        r"C:\Users",
+    ] {
+        assert!(normalize_dir(shared).is_none(), "{shared}");
+    }
+    assert!(InstalledGame::new("Cyberpunk 2077", r"D:\Cyberpunk2077").is_some());
     assert!(
         normalize_dir("/Users/me/Library/Application Support/Steam/steamapps/common/Foo").is_some()
     );

@@ -72,6 +72,8 @@ export class Jar {
   private cookies: Stored[]
   private readonly file: string | null
   private readonly vault: { vault: Vault, account: string } | null
+  /** Set by `forget`: a response that arrives later (a request still in flight when the server was removed) must not save anything again. */
+  private forgotten = false
 
   /**
    * A jar that rests in the vault under `account`. A jar left in the file by an
@@ -124,6 +126,7 @@ export class Jar {
 
   /** Forgets every cookie, in memory and at rest (the secret store entry and the fallback file). Removing a server ends here. */
   forget(): void {
+    this.forgotten = true
     this.cookies = []
     if (this.vault) this.vault.vault.remove(this.vault.account)
     if (this.file) rmSync(this.file, { force: true })
@@ -137,6 +140,7 @@ export class Jar {
 
   /** Applies the `Set-Cookie` headers of a response from an HTTPS (or, in tests, HTTP) origin. */
   store(setCookie: readonly string[], https: boolean, now: number): void {
+    if (this.forgotten) return
     let changed = false
     for (const raw of setCookie) {
       const cookie = parseSetCookie(raw)

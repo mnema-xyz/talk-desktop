@@ -124,6 +124,7 @@ test('when only revoked bundles are left the client says so until a new one arri
   assert.match(refusalText({ kind: 'signer_withdrawn' }), /no longer trusted/)
   store.install(bundle(spec('0.8.1')), trusted(7))
   assert.equal(selected(store, dev), '0.8.1')
+  assert.equal((store as unknown as { withdrawn: boolean }).withdrawn, false, 'a new bundle ends the withdrawn state')
   // An offline start with a built-in bundle nobody trusts any more.
   assert.deepEqual(Store.load(null, bundle(forged), trusted(7)).select(dev), { ok: false, refusal: { kind: 'signer_withdrawn' } })
 })

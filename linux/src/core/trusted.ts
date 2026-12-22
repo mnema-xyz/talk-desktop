@@ -58,6 +58,9 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** A connect right behind a round that fetched uses its result and does not fetch again (the Tauri host's `ROUND_REUSE`). */
+const ROUND_REUSE_MS = 60_000
+
 export class Trusted {
   readonly store: Store
   /** The servers, their sessions and their counters. */
@@ -76,6 +79,10 @@ export class Trusted {
   private freshRound = false
   private readonly dataDir: string | null
   private readonly deps: TrustedDeps
+  /** Rounds (a background refresh, or a connect that finds the server ahead of every bundle) run one at a time, as in the Tauri host. */
+  private roundTail: Promise<void> = Promise.resolve()
+  /** When the last round that fetched something ended (ms); a connect right behind it reuses its result. */
+  private lastRoundAt: number | null = null
 
   /** Whether the last `refresh` looked where it meant to (false: offline or without a fresh statement, to be repeated soon). */
   reached = true
@@ -220,7 +227,23 @@ export class Trusted {
    * from counting. Returns whether pages must move to what is held now (a
    * bundle was withdrawn, or the first one arrived).
    */
-  async refresh(first: boolean): Promise<boolean> {
+  refresh(first: boolean): Promise<boolean> {
+    return this.exclusive(async () => {
+      const changed = await this.refreshRound(first)
+      // A round that did not reach the network (offline, no fresh statement) is no reason for a connect to skip its own try.
+      if (this.reached) this.lastRoundAt = Date.now()
+      return changed
+    })
+  }
+
+  /** Runs `work` after the rounds before it, whatever they ended with. */
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.roundTail.then(work, work)
+    this.roundTail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  private async refreshRound(first: boolean): Promise<boolean> {
     const dropped = await this.trustRound()
     // Without a fresh statement (offline, refused) the revocation refresh is to be repeated soon, whatever the update check does.
     this.reached = this.fresh()
@@ -275,7 +298,18 @@ export class Trusted {
     const first = this.store.select(server)
     if (first.ok) return first.held
     if (first.refusal.kind === 'server_newer') {
-      const endedBefore = this.endedCount
+      // Servers that start together queue here for one round; whoever comes next first looks at what the round before it brought.
+      return this.exclusive(() => this.connectRound(server))
+    }
+    throw new Error(refusalText(first.refusal))
+  }
+
+  private async connectRound(server: ServerInfo): Promise<Held> {
+    const endedBefore = this.endedCount
+    const brought = this.store.select(server)
+    if (brought.ok) return brought.held
+    const reuse = this.lastRoundAt !== null && Date.now() - this.lastRoundAt < ROUND_REUSE_MS
+    if (!reuse) {
       if (!this.fresh()) await this.trustRound()
       if (this.fresh() && !updatesDisabled()) {
         try {
@@ -287,13 +321,13 @@ export class Trusted {
           this.deps.log(`could not install a newer bundle: ${errorText(error)}`)
         }
       }
-      // Sessions ended by anything in this call (a revocation in the trust round, a floor raised by the install): pages move now.
-      if (this.endedCount !== endedBefore) this.notifySessionsEnded()
-      const again = this.store.select(server)
-      if (again.ok) return again.held
-      throw new Error(refusalText(again.refusal))
+      if (this.fresh()) this.lastRoundAt = Date.now()
     }
-    throw new Error(refusalText(first.refusal))
+    // Sessions ended by anything in this call (a revocation in the trust round, a floor raised by the install): pages move now.
+    if (this.endedCount !== endedBefore) this.notifySessionsEnded()
+    const again = this.store.select(server)
+    if (again.ok) return again.held
+    throw new Error(refusalText(again.refusal))
   }
 
   private notifySessionsEnded(): void {

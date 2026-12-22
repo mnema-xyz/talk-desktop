@@ -9,9 +9,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import tls from 'node:tls'
-import { app, protocol } from 'electron'
+import { app, powerMonitor, protocol } from 'electron'
 import { APP_SCHEME, PICKER_PREFIX, UI_PREFIX } from '../core/origin.ts'
 import { passwordStoreSwitch } from '../core/osvault.ts'
+import { retries } from '../core/retry.ts'
 import { Trusted, defaultDeps } from '../core/trusted.ts'
 import { updatesDisabled } from '../core/updates.ts'
 import { CHECK_INTERVAL_SECS } from '../core/store.ts'
@@ -102,6 +103,8 @@ async function start(): Promise<void> {
   ctx.updater = createUpdater(ctx, () => { restarting = true })
   // A package kept for this start runs before any window opens.
   if (!updatesDisabled() && (await ctx.updater.applyPending()) && restarting) return
+  // After sleep the network is back before a backoff of up to five minutes would end: servers that were unreachable are tried at once.
+  powerMonitor.on('resume', () => retries.runNow())
   buildMenu(ctx)
   createShell(ctx, assets)
   scheduleChecks(ctx)

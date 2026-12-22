@@ -34,20 +34,30 @@ export function isTransportFailure(why: string): boolean {
 
 /** The retries waiting, one per server: a new one replaces the old, and removing or reconnecting a server cancels it. */
 export class Retries {
-  private readonly timers = new Map<string, NodeJS.Timeout>()
+  private readonly waiting = new Map<string, { timer: NodeJS.Timeout, fire: () => void }>()
 
   /** Runs `start` with the number of the next retry after the wait for `attempt`. */
   schedule(id: string, attempt: number, start: (next: number) => void): void {
     this.cancel(id)
-    const timer = setTimeout(() => { this.timers.delete(id); start(attempt + 1) }, backoffMs(attempt))
+    const fire = () => { this.waiting.delete(id); start(attempt + 1) }
+    const timer = setTimeout(fire, backoffMs(attempt))
     timer.unref()
-    this.timers.set(id, timer)
+    this.waiting.set(id, { timer, fire })
   }
 
   cancel(id: string): void {
-    const timer = this.timers.get(id)
-    if (timer) clearTimeout(timer)
-    this.timers.delete(id)
+    const entry = this.waiting.get(id)
+    if (entry) clearTimeout(entry.timer)
+    this.waiting.delete(id)
+  }
+
+  /** The computer woke up or the network came back: every retry that waits goes now, not at the end of its backoff. */
+  runNow(): void {
+    for (const [id, entry] of [...this.waiting]) {
+      clearTimeout(entry.timer)
+      this.waiting.delete(id)
+      entry.fire()
+    }
   }
 }
 

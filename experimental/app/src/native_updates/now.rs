@@ -80,12 +80,12 @@ pub(super) async fn wait_for_call_end<R: Runtime>(
     if crate::web_trust::updater_key(&state.source.pubkey, &update.signature).is_err() {
         return fail(&state, Failure::Verify);
     }
-    apply_now(app, update, &bytes);
+    apply_now(app, update, &bytes).await;
 }
 
 /// Installs verified bytes and restarts. A failure leaves the installed
 /// version as it was and says so.
-pub(super) fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: &[u8]) {
+pub(super) async fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: &[u8]) {
     let state = app.state::<NativeUpdates>();
     state.with(|i| i.snapshot.phase = Phase::Installing);
     let done = if state.source.portable {
@@ -94,7 +94,20 @@ pub(super) fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: 
         // Windows: the installer runs and this process has exited. Elsewhere
         // the new version replaced the old one on disk. The plugin verifies
         // the bytes once more before it installs them.
-        update.install(bytes).map_err(|_| Failure::Install)
+        // Unpacking and replacing an app (and, on macOS, a question for the
+        // administrator password) can take a while: not on a runtime worker.
+        let (update, bytes) = (update.clone(), bytes.to_vec());
+        // The installer (on Windows it ends this process) starts the new copy:
+        // the folder is let go first, or the new copy would find it taken.
+        hand_over(app);
+        let done = tauri::async_runtime::spawn_blocking(move || update.install(&bytes))
+            .await
+            .map_err(|_| Failure::Install)
+            .and_then(|done| done.map_err(|_| Failure::Install));
+        if done.is_err() {
+            take_back(app);
+        }
+        done
     };
     match done {
         Ok(()) => restart(app, &state),
@@ -116,7 +129,22 @@ fn replace_portable(state: &NativeUpdates, update: &Update, bytes: &[u8]) -> Res
     })
 }
 
+/// Lets go of the data folder's lock before a successor is started.
+pub(super) fn hand_over<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(lock) = app.try_state::<crate::single_instance::InstanceLock>() {
+        lock.hand_over();
+    }
+}
+
+/// The successor will not come: this copy holds the folder again.
+pub(super) fn take_back<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(lock) = app.try_state::<crate::single_instance::InstanceLock>() {
+        lock.take_back();
+    }
+}
+
 fn restart<R: Runtime>(app: &AppHandle<R>, state: &NativeUpdates) {
+    hand_over(app);
     let hook = state.restart.lock().ok().and_then(|h| h.clone());
     match hook {
         Some(hook) => hook(),

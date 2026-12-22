@@ -7,7 +7,7 @@ fn url(raw: &str) -> Url {
     Url::parse(raw).unwrap()
 }
 
-fn registry(names: &[&str]) -> Registry {
+pub(super) fn registry(names: &[&str]) -> Registry {
     let mut registry = Registry::default();
     for name in names {
         registry.add(url(&format!("https://{name}/"))).unwrap();
@@ -15,7 +15,7 @@ fn registry(names: &[&str]) -> Registry {
     registry
 }
 
-fn id(name: &str) -> String {
+pub(super) fn id(name: &str) -> String {
     id_for(&url(&format!("https://{name}/")))
 }
 
@@ -30,7 +30,12 @@ fn held() -> Held {
         .unwrap()
 }
 
-fn session(registry: &Registry, id: &str, vault: &Arc<Memory>, now: i64) -> Arc<Session> {
+pub(super) fn session(
+    registry: &Registry,
+    id: &str,
+    vault: &Arc<Memory>,
+    now: i64,
+) -> Arc<Session> {
     let origin = registry.slot(id).unwrap().origin.clone();
     let file = std::env::temp_dir()
         .join("mnema-instances-test")

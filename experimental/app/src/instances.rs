@@ -216,3 +216,5 @@ impl std::fmt::Display for AddError {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sockets;

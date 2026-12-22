@@ -317,7 +317,9 @@ async fn a_public_certificate_on_a_non_default_port_is_trusted() {
     }
     .await;
     if !reachable {
-        eprintln!("::warning::tls-v1-2.badssl.com:1012 is not reachable from this runner; the public TLS check was skipped");
+        eprintln!(
+            "::warning::tls-v1-2.badssl.com:1012 is not reachable from this runner; the public TLS check was skipped"
+        );
         return;
     }
     let origin = Url::parse("https://tls-v1-2.badssl.com:1012/").unwrap();

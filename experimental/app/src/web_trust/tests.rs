@@ -344,7 +344,7 @@ fn the_floor_of_a_release_refuses_old_statements_and_revoked_keys() {
 }
 
 fn pair() -> (String, minisign::KeyPair) {
-    let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let pair = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
     (STANDARD.encode(pair.pk.to_box().unwrap().to_string()), pair)
 }
 

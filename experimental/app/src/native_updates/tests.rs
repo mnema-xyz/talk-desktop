@@ -162,7 +162,7 @@ struct Keys {
 }
 
 fn keys() -> Keys {
-    let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let pair = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
     Keys {
         secret: pair.sk,
         public: pair.pk,

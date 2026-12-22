@@ -60,6 +60,27 @@ const BROAD: &[&str] = &[
 ];
 
 /// How an absolute path starts.
+/// Folders directly under a drive root that hold many games or programs, never
+/// one game: a launcher's default library or a shared folder.
+const SHARED_ROOT_FOLDERS: &[&str] = &[
+    "games",
+    "game",
+    "gog games",
+    "epic games",
+    "xboxgames",
+    "steam",
+    "steamlibrary",
+    "steamapps",
+    "apps",
+    "software",
+    "programs",
+    "downloads",
+    "documents",
+    "desktop",
+    "data",
+    "files",
+];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Root {
     /// `X:/`, a drive letter followed by a separator.
@@ -120,9 +141,12 @@ fn rooted_parts(path: &str) -> Option<(String, Vec<String>)> {
 /// is not an absolute path deeper than a drive root or a known broad folder.
 pub fn normalize_dir(dir: &str) -> Option<String> {
     let (prefix, parts) = rooted_parts(dir)?;
-    // A game folder is at least one level below a broad folder.
+    // A game folder is at least one level below a broad folder. A folder
+    // directly under a drive root (`D:\Cyberpunk2077`) is a game's own when it is
+    // not a name that holds many programs or games.
     let first = parts.first()?;
-    if parts.len() < 2
+    let alone = parts.len() == 1;
+    if (alone && (prefix.is_empty() || SHARED_ROOT_FOLDERS.contains(&first.as_str())))
         || (parts.len() == 2 && BROAD.contains(&first.as_str()))
         || BROAD.contains(&parts[parts.len() - 1].as_str())
     {

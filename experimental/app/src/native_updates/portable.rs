@@ -42,6 +42,16 @@ pub struct Entry {
     pub program: bool,
 }
 
+/// Whether the entry is in the portable data folder or the staging folder. A
+/// Windows or macOS disk does not tell `MNEMA-DATA` from `mnema-data`, so the
+/// comparison does not either.
+fn in_reserved_folder(path: &Path) -> bool {
+    path.components().next().is_some_and(|first| {
+        let first = first.as_os_str().to_string_lossy();
+        first.eq_ignore_ascii_case(DATA_FOLDER) || first.eq_ignore_ascii_case(STAGE)
+    })
+}
+
 fn relative(name: &str) -> Option<PathBuf> {
     let path = Path::new(name);
     let normal = path.components().all(|c| matches!(c, Component::Normal(_)));
@@ -68,7 +78,7 @@ pub fn plan(bytes: &[u8]) -> Result<Vec<Entry>, PortableError> {
         }
         let name = file.name().map_err(|_| PortableError::Package)?;
         let path = relative(&name).ok_or(PortableError::Package)?;
-        if path.starts_with(DATA_FOLDER) || path.starts_with(STAGE) {
+        if in_reserved_folder(&path) {
             return Err(PortableError::Package);
         }
         total = total.saturating_add(file.size());
@@ -137,7 +147,6 @@ pub fn replace(bytes: &[u8], exe: &Path) -> Result<(), PortableError> {
 }
 
 fn swap(entries: &[Entry], stage: &Path, exe: &Path, dir: &Path) -> Result<(), PortableError> {
-    // The program first: if it cannot be put in place, nothing has changed.
     let program = entries
         .iter()
         .find(|e| e.program)
@@ -149,20 +158,24 @@ fn swap(entries: &[Entry], stage: &Path, exe: &Path, dir: &Path) -> Result<(), P
         let _ = std::fs::rename(&old, exe);
         return Err(PortableError::Swap);
     }
-    // The notices and licences beside it; none of them is in use. The new
-    // program is in place already, so one that cannot be replaced stays old.
+    // A file that cannot be put in place (held by another program, a read-only
+    // folder) is a failed update, not a finished one: the old program goes back
+    // and the next attempt copies again.
     for entry in entries.iter().filter(|e| !e.program) {
         let target = dir.join(&entry.path);
-        if let Some(parent) = target.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let placed = target
+            .parent()
+            .is_none_or(|parent| std::fs::create_dir_all(parent).is_ok())
+            && std::fs::rename(stage.join(&entry.path), &target).is_ok();
+        if !placed {
+            let _ = std::fs::rename(exe, stage.join(&program.path));
+            let _ = std::fs::rename(&old, exe);
+            return Err(PortableError::Folder);
         }
-        let _ = std::fs::rename(stage.join(&entry.path), &target);
     }
     Ok(())
 }
 
-/// After an update: deletes the replaced program and a staging folder that
-/// an interrupted update left behind. True once the replaced program is gone.
 pub fn clean_up(exe: &Path) -> bool {
     if let Some(dir) = exe.parent() {
         let _ = std::fs::remove_dir_all(dir.join(STAGE));

@@ -100,6 +100,13 @@ impl Registry {
         self.slot(id)?.session()
     }
 
+    /// The sockets of the session running now. A page asks at the moment it
+    /// needs them, never keeps the table of an earlier session: after a restart
+    /// of the server under the same page the old table is not the page's.
+    pub fn current_sockets(&self, id: &str) -> Option<Arc<crate::web_ws::Sockets>> {
+        self.session(id).map(|session| Arc::clone(&session.sockets))
+    }
+
     pub fn active(&self) -> Option<&str> {
         self.active.as_deref()
     }

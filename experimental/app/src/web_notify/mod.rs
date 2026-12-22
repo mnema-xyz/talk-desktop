@@ -337,13 +337,16 @@ pub fn desktop_set_badge(webview: Webview, count: u32) -> Result<(), String> {
 /// screen and the notification centre. Those of other servers stay where the
 /// platform can tell them apart.
 pub fn closed(app: &tauri::AppHandle, server: &str, generation: &str) {
-    app.state::<Notifier>().forget(server);
+    let had_toasts = app.state::<Notifier>().forget(server);
     let others_remain = app
         .state::<super::web_client::Trusted>()
         .registry
         .lock()
         .map_or(true, |r| r.len() > 0);
-    platform::clear(app, generation, others_remain);
+    // Windows toasts carry no tag to tell servers apart: when the removed server
+    // showed any, the centre is cleared (a removal is rare, a leftover message
+    // of a removed server is worse); macOS removes this page run's own.
+    platform::clear(app, generation, others_remain && !had_toasts);
 }
 
 #[cfg(test)]

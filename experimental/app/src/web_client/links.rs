@@ -49,9 +49,15 @@ pub(crate) fn open_external(url: &Url) {
     if !external_allowed(url) {
         return;
     }
+    // The question waits for an answer: never on the thread that runs the window.
     #[cfg(target_os = "windows")]
-    if show_dialog(Dialog::Confirm, &confirm_text(url)) {
-        super::dialog::windows_dialog::open(url.as_str());
+    {
+        let url = url.clone();
+        std::thread::spawn(move || {
+            if show_dialog(Dialog::Confirm, &confirm_text(&url)) {
+                super::dialog::windows_dialog::open(url.as_str());
+            }
+        });
     }
     // The dialog waits for an answer: not on the thread that runs the window.
     #[cfg(target_os = "macos")]

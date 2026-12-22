@@ -231,3 +231,19 @@ fn clean_matches_the_vectors_shared_with_the_linux_client() {
         );
     }
 }
+
+#[test]
+fn a_server_that_showed_toasts_says_so_when_it_is_forgotten() {
+    let n = Notifier::default();
+    let t0 = Instant::now();
+    assert!(!n.forget("quiet"), "nothing was shown");
+    assert!(matches!(n.offer("loud", t0, toast(1)), Offer::Show(_)));
+    assert!(n.forget("loud"), "a toast may still be in the centre");
+    assert!(!n.forget("loud"), "and once only");
+    n.offer("failed", t0, toast(2));
+    n.release("failed");
+    assert!(
+        !n.forget("failed"),
+        "a toast that could not be shown does not count"
+    );
+}

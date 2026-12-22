@@ -49,6 +49,12 @@ The foreground source sits behind the `ForegroundSource` trait
 (`src/foreground.rs`) with a fake for tests. The operating-system code is in
 `src/foreground_windows.rs`.
 
+Known limit: a game that runs inside the shared frame of the Windows app model
+(a Microsoft Store/UWP title, whose window belongs to `ApplicationFrameHost.exe`)
+is not recognised by this source, and supporting such games is not a goal. Games
+that own their window (Win32, and Game Pass titles on the GDK) are detected as
+usual; any game can be added by its executable name in the gaming settings.
+
 A window counts as a game only when it was announced by the source and is still
 the foreground window when the sidepeek or shortcuts act, so an announcement
 that has been overtaken by a newer focus change never shows a game.

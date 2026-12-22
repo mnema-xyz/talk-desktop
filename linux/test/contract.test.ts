@@ -57,6 +57,7 @@ test('the permissions policy, the forwarded headers and the capabilities are the
     const own = list(ts('core/proxy.ts'), new RegExp(`const ${name} = new Set\\(\\[([^\\]]*)\\]\\)`))
     assert.ok(own.length > 0, name)
     assert.deepEqual(own, list(rust('web_proxy/rules.rs'), new RegExp(`const ${name}: &\\[&str\\] = &\\[([^\\]]*)\\]`)), name)
+    if (name === 'FORWARDED_RESPONSE') assert.ok(own.includes('mnema-session-state'), 'the session state of a 401 reaches the page')
   }
   const caps = list(ts('main/ipc.ts'), /from\.role === 'instance' \? \[([^\]]*)\]/)
   assert.deepEqual(caps, list(rust('web_client.rs'), /if role == "instance" \{\s*&\[([^\]]*)\]/))

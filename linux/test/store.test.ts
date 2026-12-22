@@ -275,3 +275,12 @@ test('a damaged state file falls back to the last good one, as in the Tauri host
   // The next save is whole again.
   assert.doesNotThrow(() => JSON.parse(readFileSync(join(d, 'state.json'), 'utf8')))
 })
+
+test('a short write is continued until every byte is written, and no progress is an error', async () => {
+  const { writeAll } = await import('../src/core/atomic.ts')
+  const got: number[] = []
+  writeAll(1, Buffer.from('abcdefgh'), (_fd, chunk) => { const n = Math.min(3, chunk.length); got.push(...chunk.subarray(0, n)); return n })
+  assert.equal(Buffer.from(got).toString(), 'abcdefgh')
+  assert.throws(() => writeAll(1, Buffer.from('abc'), () => 0), /short write/)
+  writeAll(1, Buffer.alloc(0), () => { throw new Error('nothing to write') })
+})

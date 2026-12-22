@@ -1,4 +1,6 @@
-import { chmodSync, closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { syncDirectory, writeAll } from './atomic.ts'
 
 /**
  * Replaces the running AppImage with a verified package: the new file is
@@ -26,14 +28,14 @@ export function replaceAppImage(target: string, bytes: Uint8Array, arch: string 
     // leave a torn program in place of the working one.
     const fd = openSync(fresh, 'w', 0o755)
     try {
-      // writeFileSync on a descriptor loops until every byte is written (writeSync may write less).
-      writeFileSync(fd, bytes)
+      writeAll(fd, bytes)
       fsyncSync(fd)
     } finally {
       closeSync(fd)
     }
     chmodSync(fresh, 0o755)
     renameSync(fresh, target)
+    syncDirectory(dirname(target))
   } catch (error) {
     rmSync(fresh, { force: true })
     throw error

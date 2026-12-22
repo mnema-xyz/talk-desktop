@@ -87,6 +87,10 @@ jobs:
         run: |
           cargo build --locked --manifest-path experimental/app/Cargo.toml --features shell,web-client,custom-protocol,multi-selftest
           node scripts/multi-instance-selftest.mjs "$CARGO_TARGET_DIR/debug/mnema-native-client-preview"
+      # A second copy beside one that was updated under its old name.
+      - name: A second start raises the running copy or says that it does not answer
+        timeout-minutes: 6
+        run: node scripts/second-start-selftest.mjs "$CARGO_TARGET_DIR/debug/mnema-native-client-preview"
       # The debug build above does not run what ships (no debug assertions,
       # optimised code), so a release also runs the check on the release
       # profile: the shipped executable is this build without the test feature.

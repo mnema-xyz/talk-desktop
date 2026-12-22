@@ -10,6 +10,7 @@ path: linux/assets/picker-ui/picker.js | de/en locale table of the screen picker
 path: experimental/app/rail-ui/rail-update.js | de/en locale table of the rail's update pill
 path: linux/assets/rail-ui/rail-update.js | de/en locale table of the rail's update pill
 path: experimental/app/src/native_updates/menu_text.rs | de/en locale table of the update menu entries
+path: experimental/app/src/second_start/text.rs | de/en text of a start that finds a copy that does not answer
 path: linux/src/core/menutext.ts | de/en locale table of the update menu entries
 
 # Third-party and legal text.
@@ -28,4 +29,5 @@ path: experimental/app/page-tests/src/railPage.test.ts | asserts German UI outpu
 path: experimental/app/page-tests/src/railFolders.test.ts | asserts German UI output
 path: experimental/app/page-tests/src/railUpdate.test.ts | asserts German UI output
 path: experimental/app/src/native_updates/tests/package_and_portable.rs | asserts German UI output (the update menu)
+path: experimental/app/src/second_start/tests.rs | asserts German UI output (the second start)
 path: linux/test/selfupdate.test.ts | asserts German UI output (the update menu)

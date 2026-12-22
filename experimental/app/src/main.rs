@@ -22,6 +22,8 @@ mod rail_menu;
 mod rail_notify;
 #[cfg(feature = "web-client")]
 mod rail_sleep;
+#[cfg(feature = "web-client")]
+mod second_start;
 #[cfg(feature = "multi-selftest")]
 mod selftest_multi;
 #[cfg(any(feature = "multi-selftest", feature = "real-selftest"))]

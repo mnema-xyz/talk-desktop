@@ -104,3 +104,21 @@ test('Windows makes a throwaway certificate for a signing rehearsal only', () =>
   assert.match(step('Rehearsal, make a throwaway Authenticode certificate'), /\n {8}if: github\.event_name != 'push' && inputs\.signing\n/);
   assert.equal(release.split('REHEARSAL_SIGN_SHA1=').length, 2, 'only that step sets the thumbprint');
 });
+
+// These lines run only in a real release, after everything is built.
+test('the release text says how the app is signed and what to do when it does not open', () => {
+  const publish = script('Publish the release (draft until complete)');
+  const lines = publish.slice(publish.indexOf('# What the notes say'), publish.indexOf('gh release create'));
+  assert.ok(lines.length > 0);
+  const text = (env) => {
+    const result = spawnSync('bash', ['-euo', 'pipefail', '-c', `${lines}\nprintf '%s' "$notes"`], { env: { ...process.env, MACOS_NOTARIZED: '', WINDOWS_SIGNED: '', ...env }, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split('\n\n');
+  };
+  const [about, stuck, back, ...rest] = text({});
+  assert.match(about, /The macOS app is not notarized: .* The Windows programs have no Authenticode signature\.$/);
+  assert.match(stuck, /^If the app does not open, .*Task Manager \(Windows\) or Activity Monitor \(macOS\) and start it again\.$/);
+  assert.match(back, /^Going back to an older version is possible, but .* Please report a problem first\.$/);
+  assert.deepEqual(rest, []);
+  assert.match(text({ MACOS_NOTARIZED: '1', WINDOWS_SIGNED: '1' })[0], /Developer ID and notarized\. .*carry an Authenticode signature\.$/);
+});

@@ -20,6 +20,32 @@ pub(crate) fn show_error(text: &str) {
     std::thread::spawn(move || show_dialog(Dialog::Error, &text));
 }
 
+/// What a start says that gives up, right before its process ends. macOS shows
+/// the dialog in a process of its own and does not wait for its button: a start
+/// that gave up must not stand in the Dock and in Activity Monitor beside the
+/// copy its text is about.
+pub(crate) fn last_words(text: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::process::CommandExt;
+        let shown = std::process::Command::new("/usr/bin/osascript")
+            .args(osascript_args(Dialog::Error, text))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            // The system ends the process group of a program that exits.
+            .process_group(0)
+            .spawn();
+        if shown.is_err() {
+            eprintln!("Mnema Desktop: the dialog could not be shown.");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        show_dialog(Dialog::Error, text);
+    }
+}
+
 /// One question at a time: a link that asks while another question is open
 /// is dropped, so a page that opens many windows cannot stack dialogs and
 /// helper processes.

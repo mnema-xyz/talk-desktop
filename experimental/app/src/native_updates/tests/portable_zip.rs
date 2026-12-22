@@ -93,3 +93,36 @@ fn the_program_is_put_back_when_the_new_one_cannot_take_its_place() {
     assert_eq!(std::fs::read(folder.join("LICENSE")).unwrap(), b"old");
     assert!(!folder.join(STAGE).exists());
 }
+
+#[test]
+fn a_file_that_cannot_be_put_in_place_fails_the_update_and_the_old_program_stays() {
+    let dir = data_dir("portable-support");
+    let folder = dir.join("app");
+    std::fs::create_dir_all(folder.join("LICENSE")).unwrap();
+    let exe = folder.join(PORTABLE_EXE);
+    std::fs::write(&exe, b"old").unwrap();
+    // A folder stands where the new LICENSE file has to go.
+    assert_eq!(
+        replace(&portable_zip(b"new"), &exe),
+        Err(PortableError::Folder)
+    );
+    assert_eq!(
+        std::fs::read(&exe).unwrap(),
+        b"old",
+        "the old program is back"
+    );
+    assert!(!folder.join(STAGE).exists());
+}
+
+#[test]
+fn the_protected_folders_are_protected_whatever_their_case() {
+    let exe = (PORTABLE_EXE, &b"MZ"[..]);
+    let marker = (PORTABLE_MARKER, &b"portable\n"[..]);
+    for name in ["MNEMA-DATA/x", "Mnema-Data/data/x", ".MNEMA-UPDATE/x"] {
+        assert_eq!(
+            plan(&zip_of(&[exe, marker, (name, b"x")])),
+            Err(PortableError::Package),
+            "{name}"
+        );
+    }
+}

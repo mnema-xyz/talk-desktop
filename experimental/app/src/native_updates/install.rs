@@ -84,7 +84,7 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, mode: Mode) {
     match mode {
         Mode::Later => keep_for_next_start(&state, &update, &bytes),
         Mode::AfterCall => wait_for_call_end(app, &update, bytes).await,
-        Mode::Now => apply_now(app, &update, &bytes),
+        Mode::Now => apply_now(app, &update, &bytes).await,
     }
 }
 

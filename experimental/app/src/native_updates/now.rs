@@ -80,12 +80,12 @@ pub(super) async fn wait_for_call_end<R: Runtime>(
     if crate::web_trust::updater_key(&state.source.pubkey, &update.signature).is_err() {
         return fail(&state, Failure::Verify);
     }
-    apply_now(app, update, &bytes);
+    apply_now(app, update, &bytes).await;
 }
 
 /// Installs verified bytes and restarts. A failure leaves the installed
 /// version as it was and says so.
-pub(super) fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: &[u8]) {
+pub(super) async fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: &[u8]) {
     let state = app.state::<NativeUpdates>();
     state.with(|i| i.snapshot.phase = Phase::Installing);
     let done = if state.source.portable {
@@ -94,7 +94,13 @@ pub(super) fn apply_now<R: Runtime>(app: &AppHandle<R>, update: &Update, bytes: 
         // Windows: the installer runs and this process has exited. Elsewhere
         // the new version replaced the old one on disk. The plugin verifies
         // the bytes once more before it installs them.
-        update.install(bytes).map_err(|_| Failure::Install)
+        // Unpacking and replacing an app (and, on macOS, a question for the
+        // administrator password) can take a while: not on a runtime worker.
+        let (update, bytes) = (update.clone(), bytes.to_vec());
+        tauri::async_runtime::spawn_blocking(move || update.install(&bytes))
+            .await
+            .map_err(|_| Failure::Install)
+            .and_then(|done| done.map_err(|_| Failure::Install))
     };
     match done {
         Ok(()) => restart(app, &state),

@@ -225,6 +225,8 @@ fn move_focus(app: &tauri::AppHandle) {
 
 /// The window itself gained focus. One hand-off per hold; the echo is ignored.
 pub(super) fn on_window_focused(app: &tauri::AppHandle) {
+    // A server that was unreachable is tried again now (wake from sleep, network back).
+    super::retry::kick();
     let due = match placement(app) {
         Some(state) => state
             .lock()

@@ -94,7 +94,8 @@ fn page_builder(
     let gaming_token = crate::web_gaming::bind(app, id);
     let popup_app = app.clone();
     let opener = id.to_owned();
-    let sockets = Arc::clone(&session.sockets);
+    let socket_app = app.clone();
+    let socket_id = id.to_owned();
     let builder = WebviewBuilder::new(
         &label,
         WebviewUrl::CustomProtocol(crate::web_client::join_page(invite)),
@@ -129,6 +130,8 @@ fn page_builder(
         .on_page_load(move |_, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
                 && bundled(payload.url())
+                && let Ok(registry) = socket_app.state::<Trusted>().registry.lock()
+                && let Some(sockets) = registry.current_sockets(&socket_id)
             {
                 sockets.document_replaced();
             }

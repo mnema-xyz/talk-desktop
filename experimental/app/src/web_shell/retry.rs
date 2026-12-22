@@ -15,6 +15,15 @@ const LONGEST: Duration = Duration::from_secs(300);
 /// Servers with a retry waiting, so one failure chain never forks into two.
 static WAITING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
+/// Ends every wait at once: the window came back to the front (after sleep, or
+/// after the network returned) and a server that was unreachable is tried now,
+/// not at the end of a backoff of up to five minutes.
+static KICK: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+pub(super) fn kick() {
+    KICK.notify_waiters();
+}
+
 /// How long to wait after `attempt` automatic retries have failed.
 pub(super) fn backoff(attempt: u32) -> Duration {
     FIRST
@@ -54,7 +63,10 @@ pub(super) fn schedule(app: &tauri::AppHandle, id: &str, attempt: u32) {
     }
     let (app, id) = (app.clone(), id.to_owned());
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(backoff(attempt)).await;
+        tokio::select! {
+            () = tokio::time::sleep(backoff(attempt)) => {}
+            () = KICK.notified() => {}
+        }
         release(&id);
         let due = app
             .state::<Trusted>()
@@ -70,6 +82,26 @@ pub(super) fn schedule(app: &tauri::AppHandle, id: &str, attempt: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_kick_ends_a_wait_before_its_backoff_is_over() {
+        let waiter = tokio::spawn(async {
+            tokio::select! {
+                () = tokio::time::sleep(backoff(6)) => false,
+                () = KICK.notified() => true,
+            }
+        });
+        // Let the task reach its wait, then kick it.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        kick();
+        let ended = tokio::time::timeout(Duration::from_secs(5), waiter).await;
+        assert!(
+            ended
+                .expect("the kick ends the five minute wait at once")
+                .unwrap(),
+            "the wait ended by the kick, not by the clock"
+        );
+    }
     use crate::web_client::WITHDRAWN;
 
     #[test]

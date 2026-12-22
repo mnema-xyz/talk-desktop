@@ -87,10 +87,13 @@ impl Notifier {
         }
     }
 
-    pub(super) fn forget(&self, server: &str) {
-        if let Ok(mut state) = self.state.lock() {
-            state.last.remove(server);
-            state.held.remove(server);
-        }
+    /// Whether the server has shown a toast that may still be on the screen or
+    /// in the notification centre.
+    pub(super) fn forget(&self, server: &str) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return true;
+        };
+        let held = state.held.remove(server).is_some();
+        state.last.remove(server).is_some() || held
     }
 }

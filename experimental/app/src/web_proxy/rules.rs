@@ -25,6 +25,9 @@ pub(super) const FORWARDED_RESPONSE: &[&str] = &[
     "content-language",
     "retry-after",
     "x-request-id",
+    // Sent on a 401 only for a session that merely expired: the web client then
+    // keeps unsent text for the same user. Without it the client clears it.
+    "mnema-session-state",
 ];
 
 /// Media types the page may receive as such. Anything that could be a

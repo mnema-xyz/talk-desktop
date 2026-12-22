@@ -52,7 +52,7 @@ jobs:
           node-version: 26
       - name: Select pinned Rust toolchain
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy \
+          bash scripts/rustup-install.sh "$RUST_VERSION" --profile minimal --component clippy \
             --target aarch64-apple-darwin
           rustup default "$RUST_VERSION"
       - name: Stage the signed web bundle
@@ -140,7 +140,7 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Select pinned Rust toolchain
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
+          bash scripts/rustup-install.sh "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
       # Restored on pull requests, saved only on main.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

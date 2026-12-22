@@ -296,7 +296,35 @@ async fn a_public_certificate_on_a_non_default_port_is_trusted() {
     if std::env::var("MNEMA_PUBLIC_TLS").as_deref() != Ok("1") {
         return;
     }
+    // A runner that cannot open a TCP connection to the port (some hosted
+    // regions block or rate-limit it) says nothing about trust: that is reported
+    // and skipped, never a pass for a trust failure. Anything that connects must
+    // then verify, and gets one more try after a pause for a transient reset.
+    let reachable = async {
+        for attempt in 0..2 {
+            let connect = tokio::net::TcpStream::connect(("tls-v1-2.badssl.com", 1012));
+            if matches!(
+                tokio::time::timeout(std::time::Duration::from_secs(10), connect).await,
+                Ok(Ok(_))
+            ) {
+                return true;
+            }
+            if attempt == 0 {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        }
+        false
+    }
+    .await;
+    if !reachable {
+        eprintln!("::warning::tls-v1-2.badssl.com:1012 is not reachable from this runner; the public TLS check was skipped");
+        return;
+    }
     let origin = Url::parse("https://tls-v1-2.badssl.com:1012/").unwrap();
-    let error = fetch_health(&origin).await.unwrap_err();
+    let mut error = fetch_health(&origin).await.unwrap_err();
+    if error != UNAVAILABLE {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        error = fetch_health(&origin).await.unwrap_err();
+    }
     assert_eq!(error, UNAVAILABLE, "TLS to host:1012 must succeed");
 }

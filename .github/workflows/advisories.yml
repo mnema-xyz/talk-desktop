@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: '26'
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: bash scripts/rustup-install.sh 1.99.1 --profile minimal
       # Scoped to the shipped Tauri targets, Windows and macOS (deny.toml): the Linux
       # client is Electron, and the Linux-only GTK3 crates are not in those builds.
       - name: Rust advisory scan (pinned tool, Windows and macOS graph)
@@ -77,9 +77,10 @@ jobs:
   # web app's package-lock.json. The web lock is read from the mnema-talk commit
   # pinned in experimental/licenses/web-source.txt, so this check depends only
   # on this repository and does not fail when the web app's lock moves on. To
-  # refresh: set the pin to a newer mnema-talk commit, `npm ci` in
-  # mnema-talk/web, run `node experimental/scripts/collect-licenses.mjs`, review
-  # and commit the manifest. The weekly run reports (as a warning) when the web
+  # refresh: set the pin to a newer mnema-talk commit, then run
+  # `scripts/regen-generated.sh` (it also refreshes the Electron and ws rows of
+  # linux/THIRD_PARTY_NOTICES.md), review the diff and commit it. A dependabot
+  # bump of a Cargo or Electron dependency needs the same one command. The weekly run reports (as a warning) when the web
   # lock on main differs from the pinned one.
   licenses:
     runs-on: ubuntu-latest
@@ -99,13 +100,14 @@ jobs:
         with:
           node-version: '26'
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: bash scripts/rustup-install.sh 1.99.1 --profile minimal
       - name: The license bundle matches the locks
         run: |
           set -euo pipefail
           npm ci --prefix mnema-talk/web --ignore-scripts --no-audit --no-fund
           cargo +1.99.1 fetch --locked --manifest-path experimental/app/Cargo.toml
-          node experimental/scripts/collect-licenses.mjs --check
+          node experimental/scripts/collect-licenses.mjs --check || { echo "::error::Generated files are stale. Run scripts/regen-generated.sh on this branch, review and commit the result."; exit 1; }
+          node scripts/sync-linux-notices.mjs --check
       - name: The web lock on main has moved on (weekly run only)
         if: github.event_name == 'schedule'
         run: |

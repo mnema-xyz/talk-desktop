@@ -74,6 +74,10 @@ jobs:
   installer:
     needs: [verify-tag, build]
     runs-on: windows-2025
+    outputs:
+      # 1 only when a release (not a rehearsal) was Authenticode-signed; the
+      # publish job reads it for the release notes, since it cannot see secrets.
+      signed: ${{ steps.authenticode.outputs.signed }}
     # The build and signing take about a minute, the install check seconds.
     timeout-minutes: 20
     # The signing key exists only in this protected environment (tags v*). A
@@ -97,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          rustup toolchain install $env:RUST_VERSION --profile minimal
+          bash scripts/rustup-install.sh $env:RUST_VERSION --profile minimal
           rustup default $env:RUST_VERSION
       # Dependencies are installed before the key is in the environment, and
       # without install scripts.
@@ -129,34 +133,63 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'installer'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           Copy-Item "$keyFile.pub" (Join-Path $out 'rehearsal-updater-windows.pub')
+      # A rehearsal runs the same signing steps with a throwaway self-signed
+      # certificate made and trusted in this job only (a hosted runner is
+      # discarded afterwards). It proves the signtool path, the timestamp and the
+      # verification; it says nothing about the real certificate.
+      - name: Rehearsal, make a throwaway Authenticode certificate
+        if: github.event_name != 'push'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Mnema Rehearsal Signing' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2)
+          $cer = Join-Path $env:RUNNER_TEMP 'rehearsal-authenticode.cer'
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "REHEARSAL_SIGN_SHA1=$($cert.Thumbprint)"
+      # signtool.exe is not on PATH on hosted runners: it lives in the Windows SDK.
+      - name: Locate signtool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $tool = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($tool) { Add-Content -Path $env:GITHUB_ENV -Value "SIGNTOOL=$($tool.FullName)" }
+          else { Write-Host '::warning::signtool.exe not found under the Windows SDK; a signing step will fail.' }
       # Optional Authenticode signing for the Windows executables (Certum Open
       # Source / Azure Artifact Signing). Dormant until WINDOWS_SIGN_CERT_SHA1
-      # is configured in the signing environment; never runs on rehearsals.
+      # is configured in the `desktop-updater-signing` environment (not as a
+      # repository secret). A Certum SimplySign session would have to be started
+      # before this step; that vendor flow is not wired yet.
       - name: Authenticode-sign the Windows executable (when configured)
-        if: github.event_name == 'push'
+        id: authenticode
         shell: pwsh
         env:
-          WINDOWS_SIGN_CERT_SHA1: ${{ secrets.WINDOWS_SIGN_CERT_SHA1 }}
-          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+          WINDOWS_SIGN_CERT_SHA1: ${{ github.event_name == 'push' && secrets.WINDOWS_SIGN_CERT_SHA1 || env.REHEARSAL_SIGN_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && secrets.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_SHA1)) {
             Write-Host 'Platform Windows code signing is not configured; keeping unsigned Beta build.'
             exit 0
           }
+          if (!$env:SIGNTOOL) { throw 'signtool.exe was not found' }
           $ts = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { 'http://time.certum.pl' } else { $env:WINDOWS_TIMESTAMP_URL }
           $exe = Join-Path $env:CARGO_TARGET_DIR 'release/mnema-native-client-preview.exe'
-          & signtool.exe sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $exe
+          & $env:SIGNTOOL sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $exe
           if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed for app executable' }
-          & signtool.exe verify /pa /v $exe
+          & $env:SIGNTOOL verify /pa /v $exe
           if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for app executable' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') { Add-Content -Path $env:GITHUB_OUTPUT -Value 'signed=1' }
       - name: Build and sign the installer from the tested executable
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
-          WINDOWS_SIGN_CERT_SHA1: ${{ github.event_name == 'push' && secrets.WINDOWS_SIGN_CERT_SHA1 || '' }}
-          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && secrets.WINDOWS_TIMESTAMP_URL || '' }}
+          WINDOWS_SIGN_CERT_SHA1: ${{ github.event_name == 'push' && secrets.WINDOWS_SIGN_CERT_SHA1 || env.REHEARSAL_SIGN_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && secrets.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
         working-directory: experimental/app
         run: |
           $ErrorActionPreference = 'Stop'
@@ -173,9 +206,9 @@ jobs:
           Copy-Item $setup.FullName $dest
           if (![string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_SHA1)) {
             $ts = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { 'http://time.certum.pl' } else { $env:WINDOWS_TIMESTAMP_URL }
-            & signtool.exe sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $dest
+            & $env:SIGNTOOL sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $dest
             if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed for installer' }
-            & signtool.exe verify /pa /v $dest
+            & $env:SIGNTOOL verify /pa /v $dest
             if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for installer' }
             node ../../ui/node_modules/@tauri-apps/cli/tauri.js signer sign --app-version $tag $dest
             if ($LASTEXITCODE -ne 0) { throw 'Updater signature after Authenticode signing failed' }
@@ -196,11 +229,25 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
+          WINDOWS_SIGN_CERT_SHA1: ${{ github.event_name == 'push' && secrets.WINDOWS_SIGN_CERT_SHA1 || env.REHEARSAL_SIGN_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && secrets.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
         working-directory: ui
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = '${{ needs.verify-tag.outputs.tag }}'
           $portable = Join-Path $env:RUNNER_TEMP 'portable'
+          # The portable copy holds its own build of the program (a separate
+          # artifact), so it is signed here, before the ZIP is packed.
+          if (![string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_SHA1)) {
+            if (!$env:SIGNTOOL) { throw 'signtool.exe was not found' }
+            $ts = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { 'http://time.certum.pl' } else { $env:WINDOWS_TIMESTAMP_URL }
+            $programs = @(Get-ChildItem $portable -Filter '*.exe')
+            if ($programs.Count -ne 1) { throw 'The portable folder must hold exactly one program' }
+            & $env:SIGNTOOL sign /fd sha256 /tr $ts /td sha256 /sha1 $env:WINDOWS_SIGN_CERT_SHA1 $programs[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed for the portable program' }
+            & $env:SIGNTOOL verify /pa /v $programs[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for the portable program' }
+          }
           [System.IO.File]::WriteAllText((Join-Path $portable 'mnema-portable.marker'), "portable`n")
           $zip = Join-Path $env:RUNNER_TEMP "installer/Mnema-Desktop-$tag-windows-x64-portable.zip"
           # The entries are named relative to the folder, with forward slashes (bsdtar).
@@ -272,6 +319,10 @@ jobs:
   macos-app:
     needs: [verify-tag, build]
     runs-on: macos-15
+    outputs:
+      # 1 only when a release (not a rehearsal) was signed and notarized; the
+      # publish job reads it for the release notes, since it cannot see secrets.
+      notarized: ${{ steps.mode.outputs.notarized }}
     timeout-minutes: 40
     # The signing key exists only in this protected environment (tags v*). A
     # rehearsal does not enter it: it signs with a throwaway key made in the run.
@@ -292,7 +343,7 @@ jobs:
           node-version: 26
       - name: Select pinned Rust toolchain
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
+          bash scripts/rustup-install.sh "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
       # Dependencies are installed before the key is in the environment, and
       # without install scripts.
@@ -315,16 +366,106 @@ jobs:
           { echo "REHEARSAL_KEY=$key"; echo "REHEARSAL_KEY_PASSWORD=$password"; } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/macos"
           cp "$RUNNER_TEMP/rehearsal.key.pub" "$RUNNER_TEMP/macos/rehearsal-updater-macos.pub"
-      # The executable is the tested one; the bundle step wraps it, signs the
-      # app (ad hoc by default, or with Developer ID + hardened runtime +
-      # notarization when Apple secrets are configured) and signs the updater archive.
-      - name: Bundle the app from the tested executable
+      # All six Apple values live in the `desktop-updater-signing` environment
+      # (not as repository secrets). Either all are set (release: Developer ID,
+      # hardened runtime, notarization), or none (ad-hoc, as before). Anything in
+      # between stops the release before it is published, instead of shipping an
+      # ad-hoc build without a word. A rehearsal signs with a throwaway identity
+      # and does not notarize.
+      - name: Decide how the app is signed
+        id: mode
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ github.event_name == 'push' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY_P8: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY_P8 || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "mode=rehearsal" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=""
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "notarized=1" >> "$GITHUB_OUTPUT"
+          elif [ "$missing" = " APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8" ]; then
+            echo "mode=adhoc" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Apple signing values are configured; the app is signed ad hoc and not notarized."
+          else
+            echo "::error::Apple signing is partly configured; missing:$missing. Set all six in the desktop-updater-signing environment, or none."
+            exit 1
+          fi
+      # Made in this job only; the runner is discarded afterwards. It proves the
+      # import, the signing, the hardened runtime and the disk image signing; it
+      # cannot prove notarization, which needs the real account.
+      - name: Rehearsal, make a throwaway signing identity
+        if: steps.mode.outputs.mode == 'rehearsal'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rehearsal-identity"
+          mkdir -p "$dir"
+          cat > "$dir/openssl.cnf" <<'CNF'
+          [req]
+          distinguished_name = dn
+          x509_extensions = ext
+          prompt = no
+          [dn]
+          CN = Mnema Rehearsal Signing
+          [ext]
+          basicConstraints = critical,CA:false
+          keyUsage = critical,digitalSignature
+          extendedKeyUsage = critical,codeSigning
+          CNF
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$dir/openssl.cnf" -keyout "$dir/key.pem" -out "$dir/cert.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/cert.p12" -passout "pass:$password"
+          certificate="$(base64 < "$dir/cert.p12" | tr -d '\n')"
+          echo "::add-mask::$certificate"
+          { echo "REHEARSAL_APPLE_CERTIFICATE=$certificate"; echo "REHEARSAL_APPLE_CERTIFICATE_PASSWORD=$password"; } >> "$GITHUB_ENV"
+          rm -rf "$dir"
+      # Tauri imports the certificate into its own temporary keychain for the
+      # bundle step only; the disk image is signed later, so this job keeps its
+      # own keychain for that.
+      - name: Import the signing identity for the disk image
+        if: steps.mode.outputs.mode != 'adhoc'
+        env:
+          APPLE_CERTIFICATE: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE || env.REHEARSAL_APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE_PASSWORD || env.REHEARSAL_APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/dmg-signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/dmg-signing.p12"
+          security import "$RUNNER_TEMP/dmg-signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/dmg-signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "DMG_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      # The executable is the tested one; the bundle step wraps it, signs the
+      # app (ad hoc, or with a Developer ID or the rehearsal identity plus
+      # hardened runtime and the entitlements; notarized in a release only) and
+      # signs the updater archive.
+      - name: Bundle the app from the tested executable
+        env:
+          SIGN_MODE: ${{ steps.mode.outputs.mode }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.REHEARSAL_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || env.REHEARSAL_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE || env.REHEARSAL_APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE_PASSWORD || env.REHEARSAL_APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || 'Mnema Rehearsal Signing' }}
           APPLE_API_KEY: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY || '' }}
           APPLE_API_ISSUER: ${{ github.event_name == 'push' && secrets.APPLE_API_ISSUER || '' }}
           APPLE_API_KEY_P8: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY_P8 || '' }}
@@ -332,16 +473,28 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x target/aarch64-apple-darwin/release/mnema-native-client-preview
-          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_P8" ]; then
-            printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-            chmod 600 "$RUNNER_TEMP/AuthKey.p8"
-            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-            echo "MACOS_PLATFORM_SIGNED=1" >> "$GITHUB_ENV"
-            node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app --config tauri.macos.signed.conf.json --features shell,web-client,custom-protocol
-          else
-            echo "MACOS_PLATFORM_SIGNED=0" >> "$GITHUB_ENV"
-            node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app --features shell,web-client,custom-protocol
-          fi
+          tauri=(node ../../ui/node_modules/@tauri-apps/cli/tauri.js bundle --target aarch64-apple-darwin --bundles app)
+          features=(--features "shell,web-client,custom-protocol")
+          case "$SIGN_MODE" in
+            release)
+              umask 077
+              printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+              export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+              echo "MACOS_PLATFORM_SIGNED=1" >> "$GITHUB_ENV"
+              "${tauri[@]}" --config tauri.macos.signed.conf.json "${features[@]}"
+              ;;
+            rehearsal)
+              # Signed and hardened like a release, but no notarization credentials.
+              unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8 APPLE_API_KEY_PATH
+              echo "MACOS_PLATFORM_SIGNED=2" >> "$GITHUB_ENV"
+              "${tauri[@]}" --config tauri.macos.signed.conf.json "${features[@]}"
+              ;;
+            *)
+              unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8 APPLE_API_KEY_PATH
+              echo "MACOS_PLATFORM_SIGNED=0" >> "$GITHUB_ENV"
+              "${tauri[@]}" "${features[@]}"
+              ;;
+          esac
       - name: Name the release files
         env:
           TAG: ${{ needs.verify-tag.outputs.tag }}
@@ -384,7 +537,7 @@ jobs:
       # "Mnema Desktop DEV.app" on disk, so the app is started from there too.
       - name: The app is arm64 only, properly signed, asks for the devices and starts
         env:
-          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || 'Mnema Rehearsal Signing' }}
           APPLE_API_KEY: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY || '' }}
           APPLE_API_ISSUER: ${{ github.event_name == 'push' && secrets.APPLE_API_ISSUER || '' }}
         run: |
@@ -403,10 +556,18 @@ jobs:
           [[ "$archs" == "arm64" ]] || { echo '::error::the app is not arm64 only'; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
           signature="$(codesign -dv "$app" 2>&1)"
-          if [ "${MACOS_PLATFORM_SIGNED:-0}" = "1" ]; then
+          if [ "${MACOS_PLATFORM_SIGNED:-0}" = "2" ]; then
+            # Rehearsal: the throwaway identity is not trusted by Gatekeeper, so no
+            # spctl, notarization or stapling; everything else is the release path.
+            [[ "$signature" != *"Signature=adhoc"* ]] || { echo '::error::expected the rehearsal signature, got ad-hoc'; exit 1; }
+            [[ "$signature" == *"runtime"* ]] || { echo '::error::the hardened runtime flag is missing'; exit 1; }
+            codesign --sign "$APPLE_SIGNING_IDENTITY" --keychain "$DMG_KEYCHAIN" --timestamp=none "$RUNNER_TEMP/macos/"*.dmg
+            codesign --verify --verbose=2 "$RUNNER_TEMP/macos/"*.dmg
+          elif [ "${MACOS_PLATFORM_SIGNED:-0}" = "1" ]; then
             [[ "$signature" != *"Signature=adhoc"* ]] || { echo '::error::expected Developer ID signature, got ad-hoc'; exit 1; }
+            [[ "$signature" == *"runtime"* ]] || { echo '::error::the hardened runtime flag is missing'; exit 1; }
             spctl --assess --type execute --verbose=4 "$app"
-            codesign --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$RUNNER_TEMP/macos/"*.dmg
+            codesign --sign "$APPLE_SIGNING_IDENTITY" --keychain "$DMG_KEYCHAIN" --timestamp "$RUNNER_TEMP/macos/"*.dmg
             xcrun notarytool submit "$RUNNER_TEMP/macos/"*.dmg \
               --key "$RUNNER_TEMP/AuthKey.p8" \
               --key-id "$APPLE_API_KEY" \
@@ -414,7 +575,6 @@ jobs:
               --wait
             xcrun stapler staple "$RUNNER_TEMP/macos/"*.dmg
             xcrun stapler validate "$RUNNER_TEMP/macos/"*.dmg
-            rm -f "$RUNNER_TEMP/AuthKey.p8"
           else
             [[ "$signature" == *"Signature=adhoc"* ]] || { echo '::error::the app is not ad-hoc signed'; exit 1; }
           fi
@@ -454,6 +614,13 @@ jobs:
           done
           kill "$pid" 2>/dev/null || true
           [ "$ready" = 1 ] || { cat "$log"; echo '::error::the app under its old name served no start page'; exit 1; }
+      # Whatever happened above: no notary key, no certificate file and no
+      # signing keychain stays on the runner.
+      - name: Remove the signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/dmg-signing.p12"
+          if [ -n "${DMG_KEYCHAIN:-}" ]; then security delete-keychain "$DMG_KEYCHAIN" || true; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mnema-desktop-macos
@@ -587,6 +754,8 @@ jobs:
       - name: Publish the release (draft until complete)
         env:
           EVENT: ${{ github.event_name }}
+          MACOS_NOTARIZED: ${{ needs.macos-app.outputs.notarized }}
+          WINDOWS_SIGNED: ${{ needs.installer.outputs.signed }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -636,9 +805,13 @@ jobs:
             echo "Rehearsal for $TAG: no release created, no tag moved."
             exit 0
           fi
+          # What the notes say about signing follows what this run did.
+          if [ "$MACOS_NOTARIZED" = 1 ]; then mac_note="The macOS app is signed with a Developer ID and notarized."; else mac_note="The macOS app is not notarized: see the README for the first start."; fi
+          if [ "$WINDOWS_SIGNED" = 1 ]; then win_note="The Windows programs carry an Authenticode signature."; else win_note="The Windows programs have no Authenticode signature."; fi
+          notes="Windows installer, macOS app for Apple silicon (M1 or newer) and Linux AppImages (x86_64, arm64) with automatic updates, and a .deb for Debian and Ubuntu that updates itself through the package manager (asks for your password). Installed clients and the portable ZIP update themselves; the signature is checked against a key built into the app. $mac_note $win_note"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "Mnema Desktop $TAG" \
-            --notes "Windows installer, macOS app for Apple silicon (M1 or newer) and Linux AppImages (x86_64, arm64) with automatic updates, and a .deb for Debian and Ubuntu that updates itself through the package manager (asks for your password). Installed clients and the portable ZIP update themselves; the signature is checked against a key built into the app. The macOS app is not notarized: see the README for the first start. The Windows programs have no Authenticode signature." \
+            --notes "$notes" \
             release/*.exe release/*.exe.sig release/*.zip release/*.zip.sig release/*.dmg release/*.app.tar.gz release/*.app.tar.gz.sig \
             release/*.AppImage release/*.AppImage.sig release/*.deb release/*.deb.sig release/latest.json release/SHA256SUMS
           # Clients look at latest/download/latest.json: published last.

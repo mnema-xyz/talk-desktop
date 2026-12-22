@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 
 /**
  * Replaces the running AppImage with a verified package: the new file is
@@ -26,7 +26,8 @@ export function replaceAppImage(target: string, bytes: Uint8Array, arch: string 
     // leave a torn program in place of the working one.
     const fd = openSync(fresh, 'w', 0o755)
     try {
-      writeSync(fd, bytes)
+      // writeFileSync on a descriptor loops until every byte is written (writeSync may write less).
+      writeFileSync(fd, bytes)
       fsyncSync(fd)
     } finally {
       closeSync(fd)

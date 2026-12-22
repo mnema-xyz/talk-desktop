@@ -1,4 +1,4 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 export interface AtomicOptions {
@@ -22,7 +22,8 @@ export function writeFileAtomic(path: string, bytes: Uint8Array, options: Atomic
   try {
     const fd = openSync(partial, 'w', options.mode ?? 0o600)
     try {
-      writeSync(fd, bytes)
+      // Loops until every byte is written; a single writeSync may write less.
+      writeFileSync(fd, bytes)
       if (options.sync) fsyncSync(fd)
     } finally {
       closeSync(fd)

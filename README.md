@@ -345,7 +345,10 @@ the same jobs and checks for that version, creates no release and moves no tag,
 and uploads the files, `latest.json` and `SHA256SUMS` as the artifact
 `mnema-desktop-rehearsal`. It never enters the signing environment: each signing
 job makes a throwaway key, and the artifact carries only their public halves
-(`rehearsal-updater-*.pub`), which the feed is verified against.
+(`rehearsal-updater-*.pub`), which the feed is verified against. Like a tag
+today, it signs nothing with a platform certificate. `-f signing=true` rehearses
+the dormant Developer ID and Authenticode steps instead, with throwaway
+certificates.
 
 ### Rotating or revoking the updater key
 

@@ -14,6 +14,10 @@ name: Desktop release
 # environment and cannot read the real signing key: every signing job makes a
 # throwaway key, signs with it, and the feed is verified against the throwaway
 # public keys (rehearsal-updater-*.pub, in the artifact) instead of the pinned one.
+# A rehearsal takes the path a tag takes today: no Apple and no Authenticode
+# values are configured, so nothing is platform-signed. The dormant signed path
+# is rehearsed on request only (input `signing`), with throwaway certificates;
+# run it that way before any platform signing value is configured.
 #
 # Linux here is the Electron client. The Tauri host on Linux stays off: its
 # WebKitGTK has no WebRTC, and resuming it needs Tauri's move to GTK4
@@ -29,6 +33,11 @@ on:
         description: 'Rehearsal only: the version X.Y.Z the app files say (no release, no tag)'
         required: true
         type: string
+      signing:
+        description: 'Rehearse the dormant platform signing with throwaway certificates, instead of the unsigned path a tag takes today'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -133,12 +142,13 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'installer'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           Copy-Item "$keyFile.pub" (Join-Path $out 'rehearsal-updater-windows.pub')
-      # A rehearsal runs the same signing steps with a throwaway self-signed
-      # certificate made and trusted in this job only (a hosted runner is
-      # discarded afterwards). It proves the signtool path, the timestamp and the
-      # verification; it says nothing about the real certificate.
+      # A signing rehearsal (input `signing`) runs the signing steps with a
+      # throwaway self-signed certificate made and trusted in this job only (a
+      # hosted runner is discarded afterwards). It proves the signtool path, the
+      # timestamp and the verification; it says nothing about the real
+      # certificate. Without the input the programs stay unsigned, like a tag today.
       - name: Rehearsal, make a throwaway Authenticode certificate
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && inputs.signing
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -370,11 +380,13 @@ jobs:
       # (not as repository secrets). Either all are set (release: Developer ID,
       # hardened runtime, notarization), or none (ad-hoc, as before). Anything in
       # between stops the release before it is published, instead of shipping an
-      # ad-hoc build without a word. A rehearsal signs with a throwaway identity
-      # and does not notarize.
+      # ad-hoc build without a word. A rehearsal has none of them and takes the same
+      # way through this gate; only a signing rehearsal (input `signing`) signs with
+      # a throwaway identity, and it does not notarize.
       - name: Decide how the app is signed
         id: mode
         env:
+          SIGNING_REHEARSAL: ${{ github.event_name != 'push' && inputs.signing || false }}
           APPLE_CERTIFICATE: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'push' && secrets.APPLE_SIGNING_IDENTITY || '' }}
@@ -383,7 +395,7 @@ jobs:
           APPLE_API_KEY_P8: ${{ github.event_name == 'push' && secrets.APPLE_API_KEY_P8 || '' }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" != push ]; then
+          if [ "$GITHUB_EVENT_NAME" != push ] && [ "$SIGNING_REHEARSAL" = true ]; then
             echo "mode=rehearsal" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -403,7 +415,9 @@ jobs:
           fi
       # Made in this job only; the runner is discarded afterwards. It proves the
       # import, the signing, the hardened runtime and the disk image signing; it
-      # cannot prove notarization, which needs the real account.
+      # cannot prove notarization, which needs the real account. Tauri takes an
+      # identity from APPLE_CERTIFICATE only if its name starts like an Apple one
+      # ("Developer ID Application:") and it has an organizational unit (the team).
       - name: Rehearsal, make a throwaway signing identity
         if: steps.mode.outputs.mode == 'rehearsal'
         run: |
@@ -416,7 +430,8 @@ jobs:
           x509_extensions = ext
           prompt = no
           [dn]
-          CN = Mnema Rehearsal Signing
+          CN = Developer ID Application: Mnema Rehearsal Signing (REHEARSAL0)
+          OU = REHEARSAL0
           [ext]
           basicConstraints = critical,CA:false
           keyUsage = critical,digitalSignature

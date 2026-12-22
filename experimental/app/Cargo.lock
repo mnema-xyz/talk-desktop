@@ -2153,7 +2153,7 @@ dependencies = [
  "getrandom 0.4.3",
  "rpassword",
  "scrypt",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -3304,7 +3304,7 @@ dependencies = [
  "cfg-if",
  "pbkdf2",
  "salsa20",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]

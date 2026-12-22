@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
 
 /**
  * Replaces the running AppImage with a verified package: the new file is
@@ -22,7 +22,15 @@ export function replaceAppImage(target: string, bytes: Uint8Array, arch: string 
   if (!existsSync(target)) throw new Error('the AppImage is not where it was started from')
   const fresh = `${target}.new`
   try {
-    writeFileSync(fresh, bytes, { mode: 0o755 })
+    // Synced before the rename: a power cut that kept the rename but not the data would
+    // leave a torn program in place of the working one.
+    const fd = openSync(fresh, 'w', 0o755)
+    try {
+      writeSync(fd, bytes)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
     chmodSync(fresh, 0o755)
     renameSync(fresh, target)
   } catch (error) {

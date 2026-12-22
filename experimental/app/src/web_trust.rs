@@ -309,6 +309,9 @@ impl TrustState {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod fuzz;
+
 /// The vectors in `test-vectors/` are shared with the Linux client, which
 /// ports this module to TypeScript (`linux/test/vectors.test.ts`).
 #[cfg(test)]

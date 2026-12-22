@@ -2,13 +2,15 @@
  * What the store keeps on disk next to the cache: the recorded floors and marks,
  * and the verification of the cached bundle files.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_ZIP, type Bundle, type TrustedKey, BundleError, verifyBundle } from './bundle.ts'
 import type { Held } from './store.ts'
 import { type Version, compareVersions, parseVersion } from './version.ts'
 
 const MAX_CACHED_FILES = 16
+export const STATE_FILE = 'state.json'
+const STATE_BACKUP = 'state.json.bak'
 
 export interface PersistedState {
   /** Highest `security_floor` each signing key ever declared (key id). */
@@ -61,14 +63,31 @@ export function cachedFiles(dir: string | null): string[] {
   return files.slice(0, MAX_CACHED_FILES)
 }
 
-/** The recorded state; a missing or damaged one is rebuilt from the held bundles. */
-export function readState(dir: string | null): Partial<PersistedState> {
-  if (!dir) return {}
+function parseState(path: string): Partial<PersistedState> | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
-    if (typeof parsed === 'object' && parsed !== null) return parsed as Partial<PersistedState>
-  } catch { /* rebuilt */ }
-  return {}
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Partial<PersistedState>) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The recorded state. A file that is there but cannot be read falls back to the last good copy
+ * (`state.json.bak`, as in the Tauri host), so a torn write does not drop the floors and marks.
+ * A missing file is a fresh start: the marks are rebuilt from the held bundles.
+ */
+export function readState(dir: string | null): Partial<PersistedState> {
+  if (!dir || !existsSync(join(dir, STATE_FILE))) return {}
+  return parseState(join(dir, STATE_FILE)) ?? parseState(join(dir, STATE_BACKUP)) ?? {}
+}
+
+/** Keeps the file in place as the fallback while it is still whole. */
+export function keepBackup(dir: string): void {
+  const current = join(dir, STATE_FILE)
+  if (parseState(current)) {
+    try { copyFileSync(current, join(dir, STATE_BACKUP)) } catch { /* the backup is a convenience */ }
+  }
 }
 
 /** The recorded marks per web client API; entries that are not a contract number are dropped. */

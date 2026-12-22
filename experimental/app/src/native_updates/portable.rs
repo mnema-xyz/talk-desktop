@@ -10,7 +10,7 @@
 //! If the new program cannot be put in place, the old one is moved back and
 //! nothing has changed.
 use super::logic::{MAX_INSTALLER, PORTABLE_MARKER};
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 /// Where the new files are unpacked before they replace the old ones.
@@ -123,7 +123,14 @@ fn unpack(bytes: &[u8], entries: &[Entry], stage: &Path) -> Result<(), PortableE
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|_| PortableError::Folder)?;
         }
-        std::fs::write(&target, body).map_err(|_| PortableError::Folder)?;
+        // Synced before it is renamed into place: a power cut that kept the rename but
+        // not the data would leave an empty program under the working one's name.
+        std::fs::File::create(&target)
+            .and_then(|mut f| {
+                f.write_all(&body)?;
+                f.sync_all()
+            })
+            .map_err(|_| PortableError::Folder)?;
     }
     Ok(())
 }

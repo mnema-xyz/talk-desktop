@@ -260,3 +260,18 @@ test('a spec can be built for any version', () => {
   const s: Spec = spec('1.2.3')
   assert.equal(s.version, '1.2.3')
 })
+
+test('a damaged state file falls back to the last good one, as in the Tauri host', () => {
+  const d = dir()
+  const store = Store.load(d, bundle(spec('0.8.0')), trusted(7))
+  store.install(bundle(spec('0.8.4', { floor: '0.8.2' })), trusted(7))
+  store.install(bundle(spec('0.8.5')), trusted(7))
+  assert.equal(existsSync(join(d, 'state.json.partial')), false)
+  // A torn write (power loss), and the bundles that carried the floor are gone too.
+  writeFileSync(join(d, 'state.json'), '{"floors":')
+  for (const v of ['0.8.4', '0.8.5']) unlinkSync(join(d, `mnema-web-${v}.zip`))
+  const again = Store.load(d, bundle(spec('0.8.0')), trusted(7))
+  assert.deepEqual(again.floor(), [0, 8, 2], 'the floor survives')
+  // The next save is whole again.
+  assert.doesNotThrow(() => JSON.parse(readFileSync(join(d, 'state.json'), 'utf8')))
+})

@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          rustup toolchain install $env:RUST_VERSION --profile minimal
+          bash scripts/rustup-install.sh $env:RUST_VERSION --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
           rustup default $env:RUST_VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Rust selection failed' }
@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          rustup toolchain install $env:RUST_VERSION --profile minimal
+          bash scripts/rustup-install.sh $env:RUST_VERSION --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
           rustup default $env:RUST_VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Rust selection failed' }
@@ -156,7 +156,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          rustup toolchain install $env:RUST_VERSION --profile minimal
+          bash scripts/rustup-install.sh $env:RUST_VERSION --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
           rustup default $env:RUST_VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Rust selection failed' }

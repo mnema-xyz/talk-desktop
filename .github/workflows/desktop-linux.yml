@@ -98,6 +98,10 @@ jobs:
           node node_modules/electron/install.js
       - name: Shipped dependencies have no known high advisory
         run: npm audit --omit=dev --audit-level=high
+      # Build tools too (electron-builder and its plist and semver); overrides in
+      # package.json hold the patched versions.
+      - name: Build tools have no known high advisory
+        run: npm audit --audit-level=high
       - name: Lint and types
         run: |
           npm run lint

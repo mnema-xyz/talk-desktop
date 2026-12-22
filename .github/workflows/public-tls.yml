@@ -59,7 +59,7 @@ jobs:
       - name: Select pinned Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
+          bash scripts/rustup-install.sh "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

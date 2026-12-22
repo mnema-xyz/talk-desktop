@@ -150,7 +150,7 @@ export function collectLicenseBundle({ desktop, cargoDir, cargoFeatures, cargoLo
   const manifestBytes = `${JSON.stringify(manifest, null, 2)}\n`;
   if (check) {
     if (readFileSync(join(output, 'manifest.json'), 'utf8') !== manifestBytes) {
-      throw new Error('License manifest is stale; regenerate and review it.');
+      throw new Error('License manifest is stale; run scripts/regen-generated.sh, review the diff and commit it.');
     }
     for (const [sha, bytes] of textFiles) {
       const path = join(output, 'texts', `${sha}.txt`);

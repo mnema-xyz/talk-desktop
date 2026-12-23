@@ -823,7 +823,11 @@ jobs:
           # What the notes say about signing follows what this run did.
           if [ "$MACOS_NOTARIZED" = 1 ]; then mac_note="The macOS app is signed with a Developer ID and notarized."; else mac_note="The macOS app is not notarized: see the README for the first start."; fi
           if [ "$WINDOWS_SIGNED" = 1 ]; then win_note="The Windows programs carry an Authenticode signature."; else win_note="The Windows programs have no Authenticode signature."; fi
-          notes="Windows installer, macOS app for Apple silicon (M1 or newer) and Linux AppImages (x86_64, arm64) with automatic updates, and a .deb for Debian and Ubuntu that updates itself through the package manager (asks for your password). Installed clients and the portable ZIP update themselves; the signature is checked against a key built into the app. $mac_note $win_note"
+          notes="Windows installer, macOS app for Apple silicon (M1 or newer) and Linux AppImages (x86_64, arm64) with automatic updates, and a .deb for Debian and Ubuntu that updates itself through the package manager (asks for your password). Installed clients and the portable ZIP update themselves; the signature is checked against a key built into the app. $mac_note $win_note
+
+          If the app does not open, an older copy may still be running: end Mnema Desktop in Task Manager (Windows) or Activity Monitor (macOS) and start it again.
+
+          Going back to an older version is possible, but its web app may be refused for up to six hours. Please report a problem first."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "Mnema Desktop $TAG" \
             --notes "$notes" \

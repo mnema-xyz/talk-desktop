@@ -315,6 +315,15 @@ jobs:
             ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue } |
             Where-Object { $_.LastWriteTime -ge $started })
           if (!$engine) { throw 'The browser engine of the portable program wrote nothing beside it' }
+      # A second start of the same copy: the window comes up, or the person is told
+      # that the running copy does not answer. The portable copy of the step before
+      # keeps its data beside itself.
+      - name: A second start raises the running copy or says that it does not answer
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./scripts/test-windows-second-start.ps1 -Exe (Join-Path $env:RUNNER_TEMP 'portable-unpacked/Mnema Desktop.exe')
       - name: Upload the unsigned portable Windows artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

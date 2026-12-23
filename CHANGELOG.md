@@ -10,8 +10,10 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
 ### Fixes
 
 - The app no longer starts twice on the same data folder: a second launch
-  brings the open window to the front instead. After an update the new version
-  waits for the old one to close, so it restarts reliably.
+  brings the open window to the front. If the running copy does not answer, the
+  second launch says so and names the program in which to end it (Windows,
+  macOS). After an update the new version waits for the old one to close, so it
+  restarts reliably.
 - A server you removed stays signed out, also when an answer from it was still
   on its way at the moment you removed it (Linux).
 - Linux no longer drops a notification that arrives right after another one
@@ -28,8 +30,7 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
   up or the window comes back to the front.
 - The update window no longer repeats its text for screen readers while a
   download runs, and keeps the keyboard focus on its main button.
-- Dependencies are up to date (Electron 45.7, Tauri 2.13, TLS and Windows
-  libraries).
+- Dependencies are up to date (Electron 45.7, TLS and Windows libraries).
 
 ## 1.4.6
 

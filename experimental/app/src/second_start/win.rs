@@ -30,7 +30,7 @@ const TO_UNIX: u64 = 11_644_473_600;
 
 /// A window that does not answer is left alone: Windows marks it itself, and
 /// nothing is sent to it that would wait for it.
-pub(super) fn raise(bare: &str, product: &str, left: Duration) -> Answer {
+pub(super) fn raise(bare: &str, product: &str, shared: bool, left: Duration) -> Option<Answer> {
     let start = Instant::now();
     for window in windows(bare, product) {
         let left = left.saturating_sub(start.elapsed());
@@ -46,9 +46,9 @@ pub(super) fn raise(bare: &str, product: &str, left: Duration) -> Answer {
             }
             SetForegroundWindow(window);
         }
-        return Answer::Shown;
+        return Some(Answer::Shown);
     }
-    no_answer(&copies())
+    no_answer(&copies(), shared)
 }
 
 struct Search {

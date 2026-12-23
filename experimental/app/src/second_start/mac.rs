@@ -6,8 +6,7 @@ use super::{Answer, Other, no_answer};
 use objc2::{ClassType, msg_send, rc::Retained, rc::autoreleasepool};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventSendOptions, NSLocale, NSString};
-use std::sync::mpsc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const CORE_SUITE: u32 = u32::from_be_bytes(*b"aevt");
 const REOPEN: u32 = u32::from_be_bytes(*b"rapp");
@@ -16,36 +15,56 @@ const REOPEN: u32 = u32::from_be_bytes(*b"rapp");
 /// question of its own.
 const NO_PROMPT: usize = 0x0002_0000;
 const CONSENT_ERRORS: [isize; 2] = [-1743, -1744];
-/// The least a copy gets to answer, also at the end of the limit.
+/// `errAETimeout`: the copy got the event and let its turn pass.
+const TIMEOUT: isize = -1712;
+/// What a copy gets to answer in one turn: the oldest, and each of the others.
+const TURN: Duration = Duration::from_secs(1);
 const LEAST: Duration = Duration::from_millis(100);
 
-/// Asks every other copy at once: the one that holds the folder answers, further
-/// starts that also gave up do not. Copies are found by the bundle identifier,
-/// whatever their file is called.
-pub(super) fn raise(identifier: &str, left: Duration) -> Answer {
-    let others = others(identifier);
-    let limit = left.max(LEAST);
-    let start = Instant::now();
-    let (tell, told) = mpsc::channel();
-    for pid in others.iter().copied() {
-        let tell = tell.clone();
-        std::thread::spawn(move || tell.send(reopen(pid, limit)));
-    }
-    drop(tell);
-    // The system keeps the limit of an event itself; this one is for a system that does not.
-    while let Some(left) = (limit + LEAST).checked_sub(start.elapsed()) {
-        match told.recv_timeout(left) {
-            Ok(true) => return Answer::Shown,
-            Ok(false) => {}
-            Err(_) => break,
+/// Asks the other copies, found by the bundle identifier, whatever their file is
+/// called. The oldest is the likeliest to hold the folder and gets the most time;
+/// further starts that wait for it themselves do not answer.
+///
+/// One after the other, on a thread that is joined: the first Apple events of a
+/// process crash in the system when several threads send them at the same time.
+pub(super) fn raise(identifier: &str, left: Duration) -> Option<Answer> {
+    let mut others = others(identifier);
+    others.sort_by_key(|pid| std::cmp::Reverse(age(*pid)));
+    let turns = std::iter::once(left.clamp(LEAST, TURN)).chain(std::iter::repeat(LEAST));
+    let ask = move || {
+        let mut unanswered = Vec::new();
+        for (pid, turn) in others.into_iter().zip(turns) {
+            match reopen(pid, turn) {
+                Reply::Handled => return None,
+                Reply::Late => unanswered.push(pid),
+                Reply::Unknown => {}
+            }
         }
-    }
-    // Every user has a folder of their own here, and the system lists only the apps of one session.
-    let known = |pid| Other {
+        Some(unanswered)
+    };
+    let Some(unanswered) = std::thread::spawn(ask).join().ok()? else {
+        return Some(Answer::Shown);
+    };
+    // The age is read after the question: a copy that ended meanwhile has none.
+    let asked = |pid| Other {
         age: age(pid),
         here: true,
     };
-    no_answer(&others.into_iter().map(known).collect::<Vec<_>>())
+    // Every user has a folder of their own here, and the system lists only the apps of one session.
+    no_answer(
+        &unanswered.into_iter().map(asked).collect::<Vec<_>>(),
+        false,
+    )
+}
+
+/// What became of the event in one copy.
+enum Reply {
+    /// Its event loop turns.
+    Handled,
+    /// It did not answer in its turn.
+    Late,
+    /// The event did not reach it: it has just ended, or is not that far yet.
+    Unknown,
 }
 
 /// The processes of the other copies. Asked by identifier: the list of all running
@@ -76,8 +95,7 @@ pub(super) fn age(pid: i32) -> Option<Duration> {
     SystemTime::now().duration_since(UNIX_EPOCH + started).ok()
 }
 
-/// True when the copy handled the event, which needs an event loop that turns.
-fn reopen(pid: i32, limit: Duration) -> bool {
+fn reopen(pid: i32, limit: Duration) -> Reply {
     autoreleasepool(|_| {
         let target = NSAppleEventDescriptor::descriptorWithProcessIdentifier(pid);
         // SAFETY: the documented constructor; the codes are `FourCharCode`, the
@@ -96,18 +114,17 @@ fn reopen(pid: i32, limit: Duration) -> bool {
         let options = NSAppleEventSendOptions::WaitForReply
             | NSAppleEventSendOptions::NeverInteract
             | NSAppleEventSendOptions::from_bits_retain(NO_PROMPT);
-        let handled = match event.sendEventWithOptions_timeout_error(options, limit.as_secs_f64()) {
-            Ok(_) => true,
+        match event.sendEventWithOptions_timeout_error(options, limit.as_secs_f64()) {
+            Err(why) if why.code() == TIMEOUT => return Reply::Late,
             // Whether it turns is unknown then: it is brought to the front and believed.
-            Err(why) => CONSENT_ERRORS.contains(&why.code()),
+            Err(why) if !CONSENT_ERRORS.contains(&why.code()) => return Reply::Unknown,
+            _ => {}
+        }
+        let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) else {
+            return Reply::Unknown;
         };
-        handled
-            && NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(
-                |app| {
-                    app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
-                    true
-                },
-            )
+        app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
+        Reply::Handled
     })
 }
 

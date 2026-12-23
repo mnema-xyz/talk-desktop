@@ -27,44 +27,45 @@ const YOUNG: Duration = Duration::from_secs(30);
 /// The exit code of a start that neither runs nor brought up the running copy.
 const NOT_STARTED: i32 = 1;
 
-/// What the running copy did when it was asked for its window.
+/// What is known of the running copy after it was asked for its window. A question
+/// may also teach nothing: the list of the system can miss a copy, and the age of one
+/// that is just ending cannot be read. That is no answer at all, never "stuck".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Answer {
     /// It answered, and its window comes to the front.
     Shown,
-    /// No window yet, but it was started only a moment ago.
+    /// It may still be opening.
     Starting,
-    /// No window, or a window that does not answer.
+    /// It is old enough to have a window, was asked, and did not answer.
     Silent,
-    /// No copy of this person's that could be meant, but one of another user of the
-    /// computer (a shared portable folder), whose window cannot be seen from here.
+    /// A copy of another user of the computer holds a shared folder. Its window cannot
+    /// be seen from here.
     Elsewhere,
 }
 
-/// Another copy of the program. Who it belongs to and since when it runs is all
-/// that is known of one that does not answer.
+/// Another copy of the program that was asked and did not answer.
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 struct Other {
+    /// None when it cannot be read.
     age: Option<Duration>,
     /// It runs in the session of this start, so the person can see and end it.
     here: bool,
 }
 
-/// What it means that no copy answered. A copy of this person's that is old enough
-/// to have a window is the stuck one. Younger ones may be starting, or further
-/// starts that also gave up, so a copy of another user explains the held folder
-/// better: nobody is told to end that one.
+/// What it means that no copy answered; none when that cannot be told. Only a copy of
+/// this person's that is known to be old is stuck. Younger ones may be opening, or be
+/// further starts that also gave up, so in a folder that users can share (`shared`) a
+/// copy of another user explains better who holds it: nobody is told to end that one.
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-fn no_answer(others: &[Other]) -> Answer {
-    let old = |copy: &Other| copy.age.is_none_or(|age| age >= YOUNG);
-    if others.iter().any(|copy| copy.here && old(copy)) {
-        Answer::Silent
-    } else if others.iter().any(|copy| !copy.here) {
-        Answer::Elsewhere
-    } else if others.is_empty() {
-        Answer::Silent
+fn no_answer(others: &[Other], shared: bool) -> Option<Answer> {
+    let here = others.iter().filter(|copy| copy.here);
+    let oldest = here.filter_map(|copy| copy.age).max();
+    if oldest.is_some_and(|age| age >= YOUNG) {
+        Some(Answer::Silent)
+    } else if shared && others.iter().any(|copy| !copy.here) {
+        Some(Answer::Elsewhere)
     } else {
-        Answer::Starting
+        oldest.map(|_| Answer::Starting)
     }
 }
 
@@ -77,24 +78,26 @@ enum Met {
 
 /// Asks the running copy for its window until it answers or `limit` is over. The
 /// copy may also end during that time (a slow quit), so the folder is tried again
-/// after every question, and last of all before anything is said.
+/// after every question, and last of all before anything is said. Until a question
+/// taught more, the copy counts as opening.
 fn meet(
     dir: &Path,
     limit: Duration,
     step: Duration,
-    mut raise: impl FnMut(Duration) -> Answer,
+    mut raise: impl FnMut(Duration) -> Option<Answer>,
 ) -> Met {
     let start = Instant::now();
+    let mut known = Answer::Starting;
     loop {
-        let answer = raise(limit.saturating_sub(start.elapsed()));
-        if answer == Answer::Shown {
-            return Met::Answered(answer);
+        known = raise(limit.saturating_sub(start.elapsed())).unwrap_or(known);
+        if known == Answer::Shown {
+            return Met::Answered(known);
         }
         if let Claim::Held(lock) = claim(dir) {
             return Met::Free(lock);
         }
         if start.elapsed() >= limit {
-            return Met::Answered(answer);
+            return Met::Answered(known);
         }
         std::thread::sleep(step);
     }
@@ -112,7 +115,7 @@ fn outcome(met: Met, say: impl FnOnce(&str)) -> Result<InstanceLock, i32> {
             Err(0)
         }
         Answer::Starting => {
-            eprintln!("Mnema Desktop is already starting with this data folder.");
+            eprintln!("Mnema Desktop has this data folder open and may still be starting.");
             Err(NOT_STARTED)
         }
         Answer::Silent | Answer::Elsewhere => {
@@ -131,7 +134,7 @@ fn outcome(met: Met, say: impl FnOnce(&str)) -> Result<InstanceLock, i32> {
 /// guarded), or the exit code to end with.
 fn start(
     dir: &Path,
-    raise: impl FnMut(Duration) -> Answer,
+    raise: impl FnMut(Duration) -> Option<Answer>,
     say: impl FnOnce(&str),
 ) -> Result<Option<InstanceLock>, i32> {
     let wait = single_instance::wait_for(dir);
@@ -156,11 +159,15 @@ pub fn take_folder(app: &tauri::AppHandle, dir: &Path) -> Option<InstanceLock> {
     }
 }
 
-fn raise(app: &tauri::AppHandle, left: Duration) -> Answer {
+fn raise(app: &tauri::AppHandle, left: Duration) -> Option<Answer> {
     #[cfg(windows)]
     {
         let _ = app;
-        win::raise(crate::web_shell::TITLE, crate::web_shell::PRODUCT, left)
+        // An installed copy keeps its data in the profile, a portable one beside itself,
+        // where another user can open it too.
+        let shared = crate::native_updates::is_portable();
+        let (bare, product) = (crate::web_shell::TITLE, crate::web_shell::PRODUCT);
+        win::raise(bare, product, shared, left)
     }
     #[cfg(target_os = "macos")]
     {
@@ -169,7 +176,7 @@ fn raise(app: &tauri::AppHandle, left: Duration) -> Answer {
     #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (app, left);
-        Answer::Silent
+        None
     }
 }
 

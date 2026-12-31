@@ -21,7 +21,7 @@
     "e2e": "npm run build && node --test --test-timeout=120000 \"test/e2e/*.e2e.ts\""
   },
   "dependencies": {
-    "ws": "8.23.2"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",

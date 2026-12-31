@@ -55,7 +55,7 @@ before(async () => {
     const url = req.url ?? ''
     paths.push(url)
     const json = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
-    if (url === '/api/health') return json(200, { status: 'ok', version: '0.8.2', web_client_api: 1 })
+    if (url === '/api/health') return json(200, { status: 'ok', version: '0.8.2', web_client_api: 2 })
     if (url === '/api/auth/me') return json(200, user)
     // Since 1.1 the web app shows the message text in a toast only once the server says it may.
     if (url === '/api/push/config') return json(200, { enabled: false, max_devices: 5, preview: true, preview_allowed: true, public_key: '' })

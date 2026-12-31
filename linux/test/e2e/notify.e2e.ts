@@ -40,7 +40,7 @@ before(async () => {
   if (!enabled) return
   server = createServer((req, res) => {
     res.writeHead(req.url === '/api/health' ? 200 : 401, { 'content-type': 'application/json' })
-    res.end(JSON.stringify(req.url === '/api/health' ? { status: 'ok', version: '0.8.2', web_client_api: 1 } : { error: { code: 'UNAUTHORIZED', message: 'no' } }))
+    res.end(JSON.stringify(req.url === '/api/health' ? { status: 'ok', version: '0.8.2', web_client_api: 2 } : { error: { code: 'UNAUTHORIZED', message: 'no' } }))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`

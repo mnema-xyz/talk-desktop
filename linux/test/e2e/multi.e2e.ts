@@ -23,7 +23,7 @@ async function fake(name: string): Promise<Fake> {
   const server = createServer((req, res) => {
     seen.push({ path: req.url ?? '', headers: req.headers })
     const json = (status: number, body: unknown, headers: Record<string, string> = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)) }
-    if (req.url === '/api/health') return json(200, { status: 'ok', version: '1.1.0', web_client_api: 1 })
+    if (req.url === '/api/health') return json(200, { status: 'ok', version: '1.1.0', web_client_api: 2 })
     if (req.url === '/api/login') return json(200, { ok: true }, { 'set-cookie': `session=${name}-token; Max-Age=3600; Path=/` })
     if (req.url === '/api/echo') return json(200, { server: name, cookie: req.headers.cookie ?? null })
     return json(401, { error: { code: 'UNAUTHORIZED', message: 'no' } })

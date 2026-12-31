@@ -25,7 +25,7 @@ let instance: Page
 function start(listenPort: number): Promise<Server> {
   const created = createServer((req, res) => {
     const json = (status: number, body: unknown, headers: Record<string, string> = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)) }
-    if (req.url === '/api/health') return json(200, { status: 'ok', version: '2.9.19', web_client_api: 1 })
+    if (req.url === '/api/health') return json(200, { status: 'ok', version: '2.9.19', web_client_api: 2 })
     if (req.url === '/api/login') return json(200, { ok: true }, { 'set-cookie': 'session=s3cret; Max-Age=3600; Path=/' })
     if (req.url === '/api/echo') return json(200, { generation: generation.value, cookie: req.headers.cookie ?? null })
     return json(401, { error: { code: 'UNAUTHORIZED', message: 'no' } })

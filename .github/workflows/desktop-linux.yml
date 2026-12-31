@@ -120,6 +120,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           BUNDLE_DIR: linux/bundle
         run: bash scripts/stage-web-bundle.sh
+      - name: The stand-in servers speak the staged web app's contract
+        if: hashFiles('linux/bundle/builtin.zip') != ''
+        working-directory: .
+        run: node scripts/check-web-contract.mjs linux/bundle/builtin.zip
       - name: Build
         run: npm run build
       - name: System packages for a headless display

@@ -40,10 +40,10 @@
   "desktopName": "mnema-desktop-dev.desktop",
   "overrides": {
     "@electron/asar": "4.3.4",
-    "minimatch@>=7 <11": "11.0.10",
+    "minimatch@>=7": "11.0.25",
     "plist": "6.0.1",
     "rimraf": "6.1.4",
     "semver": ">=7.8.6",
-    "tar": "8.1.0"
+    "tar": "8.2.3"
   }
 }

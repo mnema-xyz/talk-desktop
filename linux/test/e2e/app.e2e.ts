@@ -30,7 +30,7 @@ before(async () => {
       res.writeHead(status, { 'content-type': 'application/json', ...headers })
       res.end(JSON.stringify(body))
     }
-    if (req.url === '/api/health') return json(200, { status: 'ok', version: '0.8.2', web_client_api: 1 })
+    if (req.url === '/api/health') return json(200, { status: 'ok', version: '0.8.2', web_client_api: 2 })
     if (req.url === '/api/echo') return json(200, { origin: req.headers.origin ?? null, cookie: req.headers.cookie ?? null, referer: req.headers.referer ?? null })
     if (req.url === '/api/login') return json(200, { ok: true }, { 'set-cookie': 'session=s3cret; Max-Age=3600; Path=/' })
     if (req.url === '/api/html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<script>alert(1)</script>'); return }
@@ -64,7 +64,7 @@ after(async () => {
 test('the selector runs the verified bundle in a secure context with what the end-to-end encryption needs', async () => {
   const identity = await selector.evaluate<{ version: string, source: string, webClientApi: number, keyId: string, role: string }>('JSON.parse(JSON.stringify(window.__MNEMA_TRUSTED_APP__))')
   assert.match(identity.version, /^\d+\.\d+\.\d+$/)
-  assert.deepEqual([identity.source, identity.webClientApi, identity.keyId, identity.role], ['builtin', 1, '1069c76ff2e11272', 'selector'])
+  assert.deepEqual([identity.source, identity.webClientApi, identity.keyId, identity.role], ['builtin', 2, '1069c76ff2e11272', 'selector'])
   assert.equal(await selector.evaluate('window.isTauri'), true)
   assert.equal(await selector.evaluate('isSecureContext && typeof crypto.subtle === "object" && location.origin'), 'mnema://localhost')
   // The fail-closed check of the app's media guard (web/src/lib/media/guard.ts).

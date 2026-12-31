@@ -28,7 +28,10 @@ are described on the [releases page](https://github.com/mnema-xyz/talk-desktop/r
   up or the window comes back to the front.
 - The update window no longer repeats its text for screen readers while a
   download runs, and keeps the keyboard focus on its main button.
-- Dependencies are up to date (Electron 45.7, TLS and Windows libraries).
+- Dependencies are up to date (Electron 45.8, the Linux app's connection
+  library, TLS and Windows libraries).
+- The app needs a server with Mnema Talk 3.4.0 or newer; an older server may be
+  refused.
 
 ## 1.4.6
 

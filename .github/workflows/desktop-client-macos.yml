@@ -60,6 +60,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: bash scripts/stage-web-bundle.sh
+      - name: The stand-in servers speak the staged web app's contract
+        if: hashFiles('experimental/app/bundle/builtin.zip') != ''
+        run: node scripts/check-web-contract.mjs experimental/app/bundle/builtin.zip
       - name: Fetch a signed release package for the signature tests
         env:
           GH_TOKEN: ${{ github.token }}

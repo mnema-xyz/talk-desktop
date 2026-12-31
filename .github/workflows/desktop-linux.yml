@@ -47,9 +47,9 @@ permissions:
 
 env:
   # The mnema-talk release the real-server job builds and runs, by tag and by
-  # the commit that tag names; the same pin as in desktop-client.yml.
-  REAL_SERVER_TAG: v3.0.12
-  REAL_SERVER_REV: 7a513234eb3035233f05f4bfa46272826310f3ad
+  # the commit that tag names; the same pin as in desktop-client-real-server.yml.
+  REAL_SERVER_TAG: v4.0.2
+  REAL_SERVER_REV: f6b3888f951fe2f2bee80bfaf49e647a4c332a62
   # SeaweedFS (the server's object storage) as a release binary, with its digest.
   SEAWEEDFS_VERSION: '4.52'
   # The last release named "Mnema Desktop DEV": its installed copies must update in place.
@@ -120,6 +120,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           BUNDLE_DIR: linux/bundle
         run: bash scripts/stage-web-bundle.sh
+      - name: The stand-in servers speak the staged web app's contract
+        if: hashFiles('linux/bundle/builtin.zip') != ''
+        working-directory: .
+        run: node scripts/check-web-contract.mjs linux/bundle/builtin.zip
       - name: Build
         run: npm run build
       - name: System packages for a headless display
@@ -247,7 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           [ "$(git rev-parse HEAD)" = "$REAL_SERVER_REV" ] || { echo '::error::the server checkout is not the pinned revision'; exit 1; }
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/msch128/mnema-talk/internal/version.Version=${REAL_SERVER_TAG#v}" -o "$RUNNER_TEMP/mnema-server" ./cmd/server
+          CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/mnema-xyz/talk/v4/internal/version.Version=${REAL_SERVER_TAG#v}" -o "$RUNNER_TEMP/mnema-server" ./cmd/server
       - name: Fetch SeaweedFS
         env:
           GH_TOKEN: ${{ github.token }}

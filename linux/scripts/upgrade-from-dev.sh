@@ -57,6 +57,10 @@ echo "ok: $old_deb upgraded in place to $(basename "$new_deb")"
 # AppImage: the old one where a person keeps it, then replaced the way the client's update does.
 apps="$dir/apps"
 mkdir "$apps"
+# A data folder of its own, which the old release uses first and the new one then
+# starts on. Not the .deb's: there the new release has stored its security floor,
+# and the old one would refuse its built-in web app.
+export MNEMA_DESKTOP_DATA_DIR="$dir/appimage-data"
 install -m 0755 "$dir/$old_appimage" "$apps/$old_appimage"
 SMOKE_TITLE='Mnema Desktop DEV' xvfb-run -a bash scripts/smoke.sh env APPIMAGE_EXTRACT_AND_RUN=1 "$apps/$old_appimage"
 install -m 0755 "$new_appimage" "$apps/$old_appimage.new"

@@ -18,8 +18,8 @@ env:
   # The mnema-talk release the real-server jobs build and run, by tag and by the
   # commit that tag names. Move both together when a newer release is wanted,
   # and in desktop-linux.yml too (scripts/real-server-pins.test.mjs checks it).
-  REAL_SERVER_TAG: v3.0.12
-  REAL_SERVER_REV: 7a513234eb3035233f05f4bfa46272826310f3ad
+  REAL_SERVER_TAG: v4.0.2
+  REAL_SERVER_REV: f6b3888f951fe2f2bee80bfaf49e647a4c332a62
   # SeaweedFS (the server's object storage) as a release binary, with its digest.
   SEAWEEDFS_VERSION: '4.52'
 
@@ -91,7 +91,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -ne $env:REAL_SERVER_REV) { throw 'The server checkout is not the pinned revision' }
           $env:CGO_ENABLED = '0'
-          go build -trimpath -ldflags "-X github.com/msch128/mnema-talk/internal/version.Version=$($env:REAL_SERVER_TAG.Substring(1))" -o "$env:RUNNER_TEMP/mnema-server.exe" ./cmd/server
+          go build -trimpath -ldflags "-X github.com/mnema-xyz/talk/v4/internal/version.Version=$($env:REAL_SERVER_TAG.Substring(1))" -o "$env:RUNNER_TEMP/mnema-server.exe" ./cmd/server
           if ($LASTEXITCODE -ne 0) { throw 'Server build failed' }
       - name: Fetch SeaweedFS
         shell: pwsh
@@ -175,7 +175,7 @@ jobs:
         run: |
           set -euo pipefail
           [ "$(git rev-parse HEAD)" = "$REAL_SERVER_REV" ] || { echo '::error::the server checkout is not the pinned revision'; exit 1; }
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/msch128/mnema-talk/internal/version.Version=${REAL_SERVER_TAG#v}" -o "$RUNNER_TEMP/mnema-server" ./cmd/server
+          CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/mnema-xyz/talk/v4/internal/version.Version=${REAL_SERVER_TAG#v}" -o "$RUNNER_TEMP/mnema-server" ./cmd/server
       - name: Fetch SeaweedFS
         env:
           GH_TOKEN: ${{ github.token }}

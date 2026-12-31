@@ -171,6 +171,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/stage-web-bundle.sh
+      - name: The stand-in servers speak the staged web app's contract
+        if: hashFiles('experimental/app/bundle/builtin.zip') != ''
+        shell: bash
+        run: node scripts/check-web-contract.mjs experimental/app/bundle/builtin.zip
       - name: Build the host with the self-test
         shell: pwsh
         run: |
